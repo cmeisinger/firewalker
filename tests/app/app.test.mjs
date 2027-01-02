@@ -3590,7 +3590,7 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
   await page.tap(`${open} button`);
   await isOpen(true);
   assert.equal(await page.text("#fewer-backups-title"), "Keep only 10 versions of each preset?");
-  assert.match(await words(), /deletes 42 old versions of 3 presets from the server, up to Dec 30, 2026\. From then/);
+  assert.match(await words(), /deletes 42 old versions of 3 presets .+ The newest .+ Dec 30, 2026\. The pre/);
   assert.equal(await page.text("#confirm-fewer"), "Delete 42");
   await page.tap("#cancel-fewer");
   assert.deepEqual(await page.run(() => window.chosen), []);
@@ -3602,7 +3602,7 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
   await page.run(() => { window.onS3 = true; window.count = { ...window.count, going: 1, presets: 1 }; });
   await choose("5");
   await isOpen(true);
-  assert.match(await words(), /^This deletes an old version of one preset .+ What was copied to S3 stays there\. From/);
+  assert.match(await words(), /^This deletes an old version .+ Dec 30, 2026\. .+ copied to S3 stays there\./);
   await isKept("");
   await page.tap("#confirm-fewer");
   await isKept("5");
@@ -3626,6 +3626,9 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
   // Another number, chosen in some other way.
   await page.run(() => { window.lost = null; window.kept = { most: 12, chosen: true }; loadMostVersions(); });
   await isKept("12");
+  await page.run(() => { versionsOf = 0; $("versions").showModal(); listVersions(); });
+  await page.until("how many are kept", () => /newest 12 of each/.test($("versions-text").textContent));
+  await page.run(() => $("versions").close());
   // Whoever may only look cannot answer.
   await page.tell({ backups: NONE, simulated: false, read_only: true });
   await page.run(() => { window.kept = { most: 10, chosen: false }; loadMostVersions(); });

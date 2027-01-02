@@ -201,7 +201,7 @@ function questionAboutVersions(most) {
     element("p", { textContent: `Some presets may have more than ${most} earlier versions. Nothing is deleted until`
       + " you choose." }),
     element("div", { className: "pair" },
-      element("button", { type: "button", textContent: `Keep ${most} of each`, onclick: () => chooseVersions(most) }),
+      element("button", { type: "button", textContent: `Keep ${most}`, onclick: () => chooseVersions(most) }),
       element("button", { type: "button", textContent: "Keep all", onclick: () => keepVersions(null) })),
   ];
 }
@@ -227,10 +227,11 @@ async function chooseVersions(most) {
   if (!going) return keepVersions(most);
   // Without a zone in it, a phone elsewhere shows the server's day, as the file has it.
   const day = new Date(until).toLocaleDateString([], { dateStyle: "medium" });
-  const which = `${going === 1 ? "an old version" : `${going} old versions`} of`
-    + ` ${ofPresets === 1 ? "one preset" : `${ofPresets} presets`}`;
+  const which = going === 1 ? `an old version from the server, of ${day}`
+    : `${going} old versions of ${ofPresets === 1 ? "one preset" : `${ofPresets} presets`} from the server. The newest`
+      + ` of them is from ${day}`;
   askBeforeFewer(`Keep only ${inVersions(most)} of each preset?`, [
-    `This deletes ${which} from the server, up to ${day}.`,
+    `This deletes ${which}. The presets on the pedal stay as they are.`,
     remote.enabled && "What was copied to S3 stays there.",
     "From then on, when a preset has more, its oldest go without a question. This cannot be undone.",
   ], `Delete ${going}`, () => keepVersions(most));
