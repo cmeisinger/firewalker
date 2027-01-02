@@ -219,14 +219,15 @@ async function keepVersions(most) {
   loadMostVersions();
 }
 
-/** Ask before old ones go, as some are the only copy of a sound. */
-async function chooseVersions(most) {
+/** Ask before old ones go, as some are the only copy of a sound. `isAgain` if there are more than it just said. */
+async function chooseVersions(most, isAgain = false) {
   const [count, remote] = await Promise.all([ask(`/most-versions/${most}`), ask("/remote")]);
   if (!count || !remote) return say("The server did not answer. Try again.");
   const { going, presets: ofPresets, until } = count;
   if (!going) return keepVersions(most);
   // Without a zone in it, a phone elsewhere shows the server's day, as the file has it.
   const day = new Date(until).toLocaleDateString([], { dateStyle: "medium" });
+  if (isAgain) say("There are more old versions now than before. Look at the number.");
   const which = going === 1 ? `an old version from the server, of ${day}`
     : `${going} old versions of ${ofPresets === 1 ? "one preset" : `${ofPresets} presets`} from the server. The newest`
       + ` of them is from ${day}`;
@@ -234,7 +235,13 @@ async function chooseVersions(most) {
     `This deletes ${which}. The presets on the pedal stay as they are.`,
     remote.enabled && "What was copied to S3 stays there.",
     "From then on, when a preset has more, its oldest go without a question. This cannot be undone.",
-  ], `Delete ${going}`, () => keepVersions(most));
+  ], `Delete ${going}`, async () => {
+    // Others can have come while this was open, such as from S3.
+    const now = await ask(`/most-versions/${most}`);
+    if (!now) return say("The server did not answer. Try again.");
+    if (now.going > going) return chooseVersions(most, true);
+    keepVersions(most);
+  });
 }
 $("most-versions").onchange = () => {
   const chosen = $("most-versions").value;

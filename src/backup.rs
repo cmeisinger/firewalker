@@ -85,6 +85,8 @@ struct Care {
     opened: Option<String>,
     /// The copy of a single preset that was made last. It stays for the same reason as `made`.
     copied: Option<String>,
+    /// Since the server started, it was looked once whether there are too many earlier versions.
+    has_looked: bool,
 }
 
 /// A backup, as far as it matters for which ones go.
@@ -363,6 +365,7 @@ impl Library {
             made: None,
             opened: None,
             copied: None,
+            has_looked: false,
         };
         Self {
             folder,

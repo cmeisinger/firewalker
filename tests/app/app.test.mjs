@@ -3567,6 +3567,7 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
       if (path === window.lost) throw new TypeError("no answer");
       if (path === "/remote") return Response.json({ enabled: window.onS3 });
       if (path.startsWith("/most-versions/")) return Response.json(window.count);
+      if (path === "/versions/0") return Response.json([]);
       if (path !== "/most-versions") return ask(path, options);
       if (options?.method !== "POST") return Response.json(window.kept);
       if (window.refuses) return Response.json({ problem: "The disk is full." }, { status: 422 });
@@ -3604,6 +3605,11 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
   await isOpen(true);
   assert.match(await words(), /^This deletes an old version .+ Dec 30, 2026\. .+ copied to S3 stays there\./);
   await isKept("");
+  // More came while the question was open.
+  await page.run(() => { window.count = { ...window.count, going: 9 }; });
+  await page.tap("#confirm-fewer");
+  await page.until("the new number", () => $("confirm-fewer").textContent === "Delete 9" && $("fewer-backups").open);
+  assert.deepEqual(await page.run(() => window.chosen), [null]);
   await page.tap("#confirm-fewer");
   await isKept("5");
   // Nothing to lose, nothing to ask.
@@ -4587,6 +4593,7 @@ test("answers for something that was closed or left change nothing", async () =>
     window.fetch = () => new Promise((done) => { answers.push(done); });
     const list = $("open-versions").onclick();
     $("versions").close();
+    answers.pop()(new Response('{"most":10,"chosen":true}'));
     answers.pop()(new Response("[]"));
     await list;
     const form = openRemote(); // which is on another page than this one
