@@ -106,6 +106,7 @@ impl Pedal {
         self.heard.clear();
         self.tries.clear();
         self.state.trying = None;
+        self.library.look_for_old();
     }
 
     /// The pedal was connected anew, or loaded the preset again, while the saved version was

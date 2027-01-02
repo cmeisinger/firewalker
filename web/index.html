@@ -884,7 +884,7 @@
       <div id="keep-most" class="settings" hidden>
         <label>Keep at most
           <span class="what">When there are more, old ones go, also those you made yourself. The newest full one
-            always stays. Copies made before saving a preset do not count.</span>
+            always stays. Earlier versions of each preset have their own number below.</span>
           <select id="most-backups" class="search">
             <option value="">All of them</option>
             <option value="5">5 backups</option>
@@ -894,6 +894,22 @@
           </select>
         </label>
         <p id="keep-most-problem" hidden></p>
+      </div>
+      <div id="keep-versions" class="settings" hidden>
+        <label>Earlier versions of each preset
+          <span class="what">How many the server keeps of what you saved over, and of changes you never saved. When
+            there are more, the oldest go, but the newest one you had saved always stays. Versions in your backups do
+            not count, so a list can be longer.</span>
+          <select id="most-versions" class="search">
+            <option value="">All of them</option>
+            <option value="5">5 versions</option>
+            <option value="10">10 versions</option>
+            <option value="20">20 versions</option>
+            <option value="50">50 versions</option>
+            <option value="ask" hidden>Not chosen yet</option>
+          </select>
+        </label>
+        <div class="too-many-versions" hidden></div>
       </div>
       <div id="backup-list" class="backup-list"></div>
     </section>
@@ -999,6 +1015,7 @@
       <button id="close-versions">Done</button>
     </div>
     <p id="versions-text"></p>
+    <div class="too-many-versions" hidden></div>
     <div id="version-list" class="list backup-list"></div>
   </dialog>
 

@@ -13,6 +13,7 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use firewalker::backup::limit::Limit;
 use firewalker::backup::{Kind, Library};
 use firewalker::calm::Calm;
 use firewalker::card::Turn;
@@ -1154,6 +1155,44 @@ async fn a_new_server_does_not_lose_what_an_earlier_one_knew() {
     remote.copy_now();
     assert_eq!(done(&remote).await.problem, None);
     assert_eq!(count_aside(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn earlier_versions_stay_on_s3_and_are_asked_about_once_they_are_back() {
+    let storage = Storage::default();
+    let address = storage.open().await;
+    let home = Home::new("versions-at-most");
+    let names: Vec<_> = (1..=4)
+        .map(|day| format!("backups/before saving/01A Lead 2026-01-0{day} 10.00.00.000.hxpreset"))
+        .collect();
+    for name in &names {
+        home.put(name, name, 60);
+    }
+    let remote = start(&home.0, address);
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(done(&remote).await.copied, 4);
+    let there = storage.names();
+
+    let library = Library::new(home.0.join("backups"));
+    library.limit_versions(Some(2)).unwrap();
+    assert!(library.tidy(None));
+    let left = || {
+        names
+            .iter()
+            .filter(|name| home.0.join(name).exists())
+            .count()
+    };
+    assert_eq!(left(), 2);
+    remote.copy_now();
+    assert_eq!(done(&remote).await.problem, None);
+    assert_eq!(storage.names(), there, "nothing goes there");
+
+    remote.restore().unwrap();
+    assert_eq!(done(&remote).await.restore_problem, None);
+    library.look_for_old();
+    assert!(!library.tidy(None));
+    assert_eq!(left(), 4);
+    assert_eq!(library.versions_limit(), Limit::Asked(2));
 }
 
 #[tokio::test(flavor = "multi_thread")]

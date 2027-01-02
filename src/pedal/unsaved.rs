@@ -207,8 +207,9 @@ impl Pedal {
         let Some(playing) = playing else {
             return;
         };
-        // An earlier version that somebody only listened to is there already.
-        let is_there = self.version_like(&playing).is_some();
+        // An earlier version that somebody only listened to is there already, unless it is one too many by now.
+        let version = self.version_like(&playing);
+        let is_there = version.is_some_and(|id| !self.library.is_going(&id));
         if is_there || self.add_to_versions(&self.unsaved_now(&playing, None)) {
             self.backups().dropped += 1;
         }

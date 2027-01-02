@@ -176,7 +176,7 @@ This is a part of the `state`. [When it has ended](api.md#when-it-has-ended) say
 | `restoring` | 0 to 100, or `null` | The same for restoring, importing, moving, copying and putting on impulse responses |
 | `latest` | Time or `null` | When the last finished backup was made |
 | `checked` | Time or `null` | When the server last looked by itself and found nothing new |
-| `version` | Whole number | Goes up when something that somebody asked for has ended, well or not, and when there is another backup. So ask for `/backups` and `/versions/{index}` again then. Saving a preset adds an earlier version without this, so ask after that too. It begins again when the server restarts |
+| `version` | Whole number | Goes up when something that somebody asked for has ended, well or not, when there is another backup, and when old backups or versions were deleted. So ask for `/backups` and `/versions/{index}` again then. Saving a preset adds an earlier version without this, so ask after that too. It begins again when the server restarts |
 | `problem` | Text or `null` | What went wrong the last time, for people. `null` again once the next one begins |
 | `restored` | Text or `null` | How the last restore, import, move or copy went, for people, if it went well |
 | `stopped` | Text or `null` | Why there was no automatic backup for days |

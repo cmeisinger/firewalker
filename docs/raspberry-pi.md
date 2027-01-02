@@ -18,7 +18,8 @@ Line 6 pedals and, for the tuner, the tracks and the ideas, to sound.
 - **What it keeps** is in `/opt/firewalker`, and an update leaves it alone. To move from another computer, copy
   `backups/`, `favorites.json`, `notes.json`, `blocks.json`, `setlists.json`, `tracks/`, `tracks.json`, `ideas/` and
   `ideas.json` there while it is stopped, as far as you have them. Then run `install.sh` again, which gives them to its
-  user and starts it.
+  user and starts it. If you chose a number for **Earlier versions of each preset** on the Pi before, set it to **All
+  of them** first. Otherwise the oldest of the copied versions go without a question.
 - **How it runs** is in `/etc/firewalker.conf`. It lets in every device on the network, without a passcode, unless
   `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file for
   a new one. You also get a new one if the file is damaged. `--view-only` there lets everybody look at the pedal without

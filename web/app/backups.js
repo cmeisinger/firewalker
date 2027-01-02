@@ -82,6 +82,7 @@ async function loadBackups() {
   if (!state?.backups) return;
   listedVersion = state.backups.version;
   loadMost();
+  loadMostVersions();
   const list = await ask("/backups");
   if (!list) {
     const words = "The list could not be loaded. Open this page again.";
@@ -141,23 +142,113 @@ async function chooseMost() {
   // Keeping more than before deletes nothing, on S3 either.
   const isMore = now.most !== null && most >= now.most;
   if (!going && (!isOnS3 || isMore)) return keepMost(most);
-  $("fewer-backups-title").textContent = `Keep only ${most} backups?`;
-  $("fewer-backups-text").textContent = [
+  askBeforeFewer(`Keep only ${most} backups?`, [
     going ? `This deletes ${going === 1 ? "an old backup" : `${going} old backups`} from the server, up to ${day}.`
       : "Nothing is deleted from the server now.",
     isOnS3 && `On S3 only ${most} stay, too.`,
     "From then on, each new backup pushes out an old one, also one you made yourself. Earlier versions of a preset that"
       + " were only in it go too. This cannot be undone.",
-  ].filter(Boolean).join(" ");
-  $("confirm-fewer").textContent = going ? `Delete ${going}` : `Keep ${most}`;
-  $("confirm-fewer").onclick = () => {
-    $("fewer-backups").close();
-    keepMost(most);
-  };
-  $("fewer-backups").showModal();
+  ], going ? `Delete ${going}` : `Keep ${most}`, () => keepMost(most));
 }
 $("most-backups").onchange = chooseMost;
 $("cancel-fewer").onclick = () => $("fewer-backups").close();
+
+/** Ask whether old ones may go, in these sentences. Those that are not true are left out. */
+function askBeforeFewer(title, sentences, yes, go) {
+  $("fewer-backups-title").textContent = title;
+  $("fewer-backups-text").textContent = sentences.filter(Boolean).join(" ");
+  $("confirm-fewer").textContent = yes;
+  $("confirm-fewer").onclick = () => {
+    $("fewer-backups").close();
+    go();
+  };
+  $("fewer-backups").showModal();
+}
+
+/* ---------- How many earlier versions are kept ---------- */
+
+let versionsKept = null; // how many of each preset at most, or null for all, and whether somebody has chosen that
+
+/** Show how many earlier versions are kept. If there are more and nobody said whether they may go, ask that. */
+async function loadMostVersions() {
+  const kept = await ask("/most-versions");
+  versionsKept = kept;
+  $("keep-versions").hidden = !kept || !state?.backups;
+  const isOpen = Boolean(kept && !kept.chosen && !state?.read_only);
+  for (const place of document.querySelectorAll(".too-many-versions")) {
+    place.hidden = !isOpen;
+    place.replaceChildren(...(isOpen ? questionAboutVersions(kept.most) : []));
+  }
+  if (kept) drawMostVersions();
+}
+
+/** What the list of choices shows. */
+function drawMostVersions() {
+  const { most, chosen } = versionsKept;
+  const value = chosen ? String(most ?? "") : "ask";
+  // One chosen in another way is shown too.
+  if (![...$("most-versions").options].some((option) => option.value === value)) {
+    $("most-versions").append(element("option", { value, textContent: inVersions(most) }));
+  }
+  $("most-versions").value = value;
+}
+
+const inVersions = (count) => `${count} ${count === 1 ? "version" : "versions"}`;
+
+/** Nothing is deleted until one of these is tapped. */
+function questionAboutVersions(most) {
+  return [
+    element("p", { textContent: `Some presets may have more than ${most} earlier versions. Nothing is deleted until`
+      + " you choose." }),
+    element("div", { className: "pair" },
+      element("button", { type: "button", textContent: `Keep ${most}`, onclick: () => chooseVersions(most) }),
+      element("button", { type: "button", textContent: "Keep all", onclick: () => keepVersions(null) })),
+  ];
+}
+
+/** Keep so many of each preset from now on. */
+async function keepVersions(most) {
+  try {
+    const answer = await fetch("/most-versions", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ most }),
+    });
+    if (!answer.ok) say((await answer.json()).problem);
+  } catch {
+    say("The server did not answer. Try again.");
+  }
+  loadMostVersions();
+}
+
+/** Ask before old ones go, as some are the only copy of a sound. `isAgain` if there are more than it just said. */
+async function chooseVersions(most, isAgain = false) {
+  const [count, remote] = await Promise.all([ask(`/most-versions/${most}`), ask("/remote")]);
+  if (!count || !remote) return say("The server did not answer. Try again.");
+  const { going, presets: ofPresets, until } = count;
+  if (!going) return keepVersions(most);
+  // Without a zone in it, a phone elsewhere shows the server's day, as the file has it.
+  const day = new Date(until).toLocaleDateString([], { dateStyle: "medium" });
+  if (isAgain) say("There are more old versions now. Look at the new number before you delete them.");
+  const which = going === 1 ? `one old version from the server. It is from ${day}`
+    : `${going} old versions of ${ofPresets === 1 ? "one preset" : `${ofPresets} presets`} from the server. The newest`
+      + ` of them is from ${day}`;
+  askBeforeFewer(`Keep only ${inVersions(most)} of each preset?`, [
+    `This deletes ${which}. The presets on the pedal stay as they are.`,
+    remote.enabled && "What was copied to S3 stays there.",
+    "From then on, when a preset has more, its oldest go without a question. This cannot be undone.",
+  ], `Delete ${going}`, async () => {
+    // Others can have come while this was open, such as from S3.
+    const now = await ask(`/most-versions/${most}`);
+    if (!now) return say("The server did not answer. Try again.");
+    if (now.going > going) return chooseVersions(most, true);
+    keepVersions(most);
+  });
+}
+$("most-versions").onchange = () => {
+  const chosen = $("most-versions").value;
+  drawMostVersions(); // until somebody said yes
+  if (chosen === "") keepVersions(null);
+  else if (chosen !== "ask") chooseVersions(Number(chosen));
+};
 
 let opened = null; // the backup being looked at
 

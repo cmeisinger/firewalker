@@ -28,7 +28,8 @@ $("close-versions").onclick = () => $("versions").close();
 async function listVersions() {
   const index = versionsOf;
   differences.clear(); // whoever taps meanwhile is not told what was so before
-  const versions = await ask(`/versions/${index}`);
+  // The question how many are kept is above the list, and would push it down under somebody's finger.
+  const [versions] = await Promise.all([ask(`/versions/${index}`), loadMostVersions()]);
   if (!$("versions").open || versionsOf !== index) return;
   $("versions-text").textContent = versionsInWords(versions);
   comparer.disconnect();
@@ -108,8 +109,11 @@ function drawVersions() {
 /** What the list of versions says about itself. */
 function versionsInWords(versions) {
   if (!versions) return "They could not be loaded. Try again.";
+  const limit = versionsKept?.chosen && versionsKept.most
+    ? ` It keeps the newest ${versionsKept.most} of each preset, and those in your backups.`
+      + " You can choose another number under Settings > Backups." : "";
   const kept = "The server keeps one when you save here, make a backup or let go of unsaved changes, but not when you"
-    + " save on the pedal itself.";
+    + ` save on the pedal itself.${limit}`;
   // A copy is made right before a save, so its time is that of the save which replaced it.
   const unsaved = versions.some((version) => version.unsaved) ? " One that was never saved is how it was at that time."
     : "";

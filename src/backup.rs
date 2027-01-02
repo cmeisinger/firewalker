@@ -30,6 +30,8 @@ use crate::keeping;
 use crate::log;
 use crate::pedal::has_blocks;
 
+pub mod limit;
+
 /// The list of what is in a backup. Without it, a backup is not finished.
 const INDEX: &str = "backup.json";
 /// Where presets go that were saved over, one file for each.
@@ -81,6 +83,10 @@ struct Care {
     made: Option<String>,
     /// The one opened last to restore from. It stays, as a restore can fail and be tried again.
     opened: Option<String>,
+    /// The copy of a single preset that was made last. It stays for the same reason as `made`.
+    copied: Option<String>,
+    /// How many such copies were added to each slot since it was last looked whether there are too many.
+    added: BTreeMap<usize, usize>,
 }
 
 /// A backup, as far as it matters for which ones go.
@@ -358,6 +364,8 @@ impl Library {
             is_due: true,
             made: None,
             opened: None,
+            copied: None,
+            added: BTreeMap::new(),
         };
         Self {
             folder,
@@ -411,12 +419,17 @@ impl Library {
         )
     }
 
-    /// Remove an old backup if there are too many. One at a time, as phones wait meanwhile. This may only be
-    /// asked while nothing is being copied or restored. True if one went.
-    pub fn tidy(&self) -> bool {
+    /// Remove an old backup if there are too many. One at a time, as phones wait meanwhile. Then remove the earlier
+    /// versions that are too many, except of a slot that is `in_use`. This may only be asked while nothing is being
+    /// copied or restored. True if something went.
+    pub fn tidy(&self, in_use: Option<usize>) -> bool {
         if !std::mem::take(&mut self.care().is_due) {
             return false;
         }
+        self.tidy_backups() || self.tidy_versions(in_use)
+    }
+
+    fn tidy_backups(&self) -> bool {
         // Left behind if the power went.
         let _ = fs::remove_dir_all(self.folder.join(GOING));
         let first = self
@@ -621,6 +634,11 @@ impl Library {
         if fs::read(&file).map_err(|e| trouble(&file, &e))? != bytes {
             return Err(format!("{} did not come out right", file.display()));
         }
+        let mut care = self.care();
+        care.copied = file.file_name().and_then(|n| n.to_str()).map(Into::into);
+        *care.added.entry(index).or_default() += 1;
+        care.is_due = true;
+        drop(care);
         Ok(file)
     }
 
@@ -905,7 +923,11 @@ impl Library {
 
     /// The same, only to look at it.
     fn look_into(&self, id: &str, device: &str) -> Result<(PathBuf, Contents)> {
-        let (folder, contents) = self.open(id).ok_or("That backup is no longer there.")?;
+        let (folder, contents) = self.open(id).ok_or_else(|| {
+            let is_version = id.ends_with(".hxpreset");
+            let what = if is_version { "version" } else { "backup" };
+            format!("That {what} is no longer there.")
+        })?;
         if contents.device != device {
             return Err(format!(
                 "That backup is from another pedal: {}.",
@@ -1259,13 +1281,13 @@ fn from_wav(file: &[u8]) -> Option<Vec<f32>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    struct Folder(PathBuf);
+    pub(super) struct Folder(pub PathBuf);
 
     impl Folder {
-        fn new(name: &str) -> Self {
+        pub fn new(name: &str) -> Self {
             let folder =
                 std::env::temp_dir().join(format!("firewalker-{}-{name}", std::process::id()));
             Self(folder)
@@ -1538,7 +1560,7 @@ mod tests {
             backup.folder = named;
             backup.finish().unwrap();
         }
-        while library.tidy() {}
+        while library.tidy(None) {}
         let mut left: Vec<_> = library.list().into_iter().map(|b| b.id).collect();
         left.sort();
         left
