@@ -5443,8 +5443,12 @@ test("the ideas on S3 are looked through, brought back and deleted", async () =>
   // Somebody deletes the one on the server while the question says that it stays.
   await openRow(1);
   await page.tap("#delete-s3-idea");
-  await page.run(() => { window.sent = []; $("link").hidden = false; });
-  await page.tap("#confirm-forget-s3");
+  // In one go, as the page hides it again the next time it hears from the server.
+  await page.run(() => {
+    window.sent = [];
+    $("link").hidden = false;
+    $("confirm-forget-s3").click();
+  });
   assert.match(await page.text("#message"), /^The server is not answering right now, so nothing was deleted/);
   await page.run(() => { $("link").hidden = true; });
   await openRow(1);
