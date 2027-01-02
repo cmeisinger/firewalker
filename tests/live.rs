@@ -835,7 +835,9 @@ async fn how_many_versions_to_keep_is_chosen_from_the_app_only() {
     for (slot, count) in [(0, 12), (1, 11), (2, 3)] {
         for number in 0..count {
             let bytes = format!("{slot} {number}");
-            library.keep(slot, "Lead", bytes.as_bytes()).unwrap();
+            // With a name each, as two can be made within one millisecond.
+            let name = format!("Lead {number}");
+            library.keep(slot, &name, bytes.as_bytes()).unwrap();
         }
     }
     let address = serve_with(SimulatedPedal::new(), None, Some(library.clone()), None).await;

@@ -601,7 +601,7 @@ mod tests {
         assert!(!library.tidy(None));
         let keep = |index, sound: &str| {
             library
-                .keep_as(index, "Lead", sound.as_bytes(), Local::now(), "")
+                .keep_as(index, sound, sound.as_bytes(), Local::now(), "")
                 .unwrap();
         };
         keep(0, "11");
