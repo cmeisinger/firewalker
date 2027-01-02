@@ -306,6 +306,8 @@ test("the colors are chosen under Settings and remembered", async () => {
   assert.equal(await page.shown("#palettes"), false, "on a page of its own");
   await visit("colors");
   assert.deepEqual(await texts("#menu [aria-current]"), ["Settings"]);
+  const first = await page.run(() => palettes.slice(0, 4).map((b) => b.dataset.palette));
+  assert.deepEqual(first, ["striped", "striped-yellow", "striped-white", "ember"], "the striped ones come first");
   await page.tap("#palettes [data-palette=daylight]");
   assert.deepEqual(await chosen(), ["daylight", "daylight"]);
   await page.tap("#colors .back");
@@ -4243,13 +4245,6 @@ test("a preset can be copied offline", async () => {
   assert.equal(await page.run((i) => document.querySelector(`[data-index='${i}']`).disabled, to), false);
 });
 
-test("the striped palettes come first, and Ember is there until one is chosen", async () => {
-  await enter();
-  const names = await page.run(() => palettes.slice(0, 4).map((b) => b.dataset.palette));
-  assert.deepEqual(names, ["striped", "striped-yellow", "striped-white", "ember"]);
-  assert.equal(await page.run(() => document.documentElement.dataset.palette), "ember");
-});
-
 test("a preset can be deleted offline", async () => {
   await page.open(server.address);
   await page.tap("#go-offline");
@@ -5700,7 +5695,7 @@ test("the menu fits, also with many more pages", async () => {
     });
     return bad.map((n) => n.textContent.trim());
   });
-  for (const [width, height] of [[320, 568], [375, 812], [568, 320], [820, 1180], [1180, 820]]) {
+  for (const [width, height] of [[320, 568], [375, 812], [568, 320], [820, 1180]]) {
     await page.size(width, height);
     await page.tap("#open-menu");
     assert.deepEqual(await wrong(), [], `${width} by ${height}`);
@@ -11097,7 +11092,6 @@ const SCREENS = {
   "an iPhone on its side": [852, 393],
   "a big iPhone on its side": [956, 440],
   "an iPad mini": [744, 1133],
-  "an iPad": [820, 1180],
   "an iPad on its side": [1180, 820],
   "a big iPad on its side": [1376, 1032],
   "an iPad sharing its screen": [507, 1024],

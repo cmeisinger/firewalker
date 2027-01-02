@@ -887,8 +887,15 @@ mod tests {
     fn a_name_has_to_fit_the_pedal() {
         assert_eq!(preset_name("  Two Amps "), Ok("Two Amps"));
         assert_eq!(preset_name("0123456789abcdef"), Ok("0123456789abcdef"));
-        for bad in ["", "   ", "0123456789abcdefg", "Café", "a\nb"] {
-            assert!(preset_name(bad).is_err(), "{bad}");
+        for (bad, wanted) in [
+            ("", "needs a name"),
+            ("   ", "needs a name"),
+            ("0123456789abcdefg", "at most 16"),
+            ("Café", "plain letters"),
+            ("a\nb", "plain letters"),
+        ] {
+            let error = preset_name(bad).unwrap_err();
+            assert!(error.contains(wanted), "{bad:?}: {error}");
         }
         assert_eq!(snapshot_name(" SNAPSHOT 1 "), Ok("SNAPSHOT 1"));
         assert!(snapshot_name("SNAPSHOT 10").is_err());

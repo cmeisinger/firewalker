@@ -49,7 +49,7 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 | `cargo test --test program` | Starting and stopping the program |
 | `cargo test --test remote` | Copying to S3 and restoring from it, against a pretend one |
 | `cargo test --example pretend_xl` | The [server for testing other programs](#testing-another-program-with-it): its presets go out as files and come in again, and each of its scenes does what it says |
-| `node tests/app/run.mjs` | The app, used in several copies of Chrome or Edge at once, on ten screen sizes |
+| `node tests/app/run.mjs` | The app, used in several copies of Chrome or Edge at once, on screens from the smallest iPhone to a big iPad |
 | `python -m unittest discover tests` | The scripts for Line 6's files, for updates and for Wi-Fi, the links in the documents, that [api.md](api.md) has every command and address, the [style of the code](style-code.md), and that no secret gets into git |
 
 None of them needs a pedal or Line 6's files. They use `sample-data/`.

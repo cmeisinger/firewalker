@@ -175,7 +175,9 @@ jobs:
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
           CARGO_TARGET_ARM_UNKNOWN_LINUX_MUSLEABIHF_LINKER: rust-lld
+      # Once is enough, as it looks at the libraries of both systems.
       - name: The licenses of the libraries are up to date
+        if: matrix.bits == 64
         run: cargo fetch --locked && python3 tools/third-party-licenses.py --check
       - name: Pack
         run: sh pi/pack.sh target/${{ matrix.target }}/release/firewalker
