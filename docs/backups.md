@@ -51,10 +51,29 @@ whenever there are more, the oldest first:
   servers in one folder of S3 could delete each other's backups after a restore, so give each a folder of its own.
 - Everybody who can open the app can choose that number. **Turn on versioning for the bucket** before you do: it keeps
   what was deleted as an old version, until the bucket's own rules remove that.
-- The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a
-  name of your own, even if you only add a word to it.
+- The single copies in `backups/before saving/` are not counted, as they have
+  [a number of their own](#how-many-earlier-versions-are-kept). A backup is not counted either, and stays, if you give
+  its folder a name of your own, even if you only add a word to it.
 - Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the
   next new backup.
+
+### How many earlier versions are kept
+
+**Earlier versions of each preset** on the Backups page says how many copies `backups/before saving/` may have of each
+slot: 10, unless you choose another number or **All of them**. With a number, the oldest go for good when there are
+more:
+
+- The newest copy of something that was saved always stays, as ten changes that were never saved could otherwise push
+  out all of those. So does the copy made last, in case the server's clock is wrong.
+- Copies that are the same count once. If a slot has too many, the older ones of these go first.
+- While somebody listens to a version or keeps tries, none of that slot goes until another preset is loaded.
+- If a slot has more than 10 when this version of Firewalker starts for the first time, nothing goes until somebody
+  chooses. The same is so if **Restore from S3** brings more back than the number you chose, or if the file with your
+  choice, `.versions-at-most`, cannot be read.
+- Nothing goes on S3, where each copy stays that was sent.
+- Files that you put into that folder yourself, under names of another kind, neither count nor go.
+- Nothing goes while something is being backed up or restored.
+- Everybody who can open the app can choose that number.
 
 ## Restoring
 

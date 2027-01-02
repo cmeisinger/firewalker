@@ -10,7 +10,7 @@ use std::path::Path;
 use serde::de::DeserializeOwned;
 
 use super::{AT_ONCE, Choice, Inner, version_of};
-use crate::backup::REPLACED;
+use crate::backup::{Library, REPLACED};
 use crate::favorites::NOTES;
 use crate::keeping::read_kept;
 use crate::kept_blocks::{BLOCKS, KeptBlock};
@@ -77,7 +77,7 @@ impl Inner {
             choice: &choice,
             turn,
         };
-        let fetched = self.fetch_all(&origin, &missing, AT_ONCE, LARGEST);
+        let fetched = self.fetch_backups(&origin, &missing);
         let others = fetched.and_then(|()| {
             let (mut files, mut damaged) = (0, vec![]);
             for name in &starred {
@@ -128,6 +128,20 @@ impl Inner {
         // Only ever holds what was on its way.
         let _ = fs::remove_dir_all(&arriving);
         Ok(missing.len() + others?)
+    }
+
+    /// Fetch what is missing of the backups. None of the earlier versions among them goes again before somebody was
+    /// asked, as they may be more than are kept.
+    fn fetch_backups(&self, origin: &Origin, missing: &[String]) -> Result<(), Option<String>> {
+        let versions = format!("backups/{REPLACED}/");
+        if !missing.iter().any(|name| name.starts_with(&versions)) {
+            return self.fetch_all(origin, missing, AT_ONCE, LARGEST);
+        }
+        let library = Library::new(origin.home.join("backups"));
+        library.hold_versions().map_err(Some)?;
+        let fetched = self.fetch_all(origin, missing, AT_ONCE, LARGEST);
+        library.ask_about_versions().map_err(Some)?;
+        fetched
     }
 
     /// Fetch the songs that are missing. Says how many came, and what is wrong with the others.

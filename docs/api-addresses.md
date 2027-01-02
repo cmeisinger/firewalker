@@ -234,6 +234,34 @@ time zone, or `null` if none would. Always send `most`: if it is left out, that 
 `POST` answers with 404 if the server has a pretend pedal. 422 says in words that the number cannot be chosen, or that
 the server was started with `--view-only`.
 
+## How many earlier versions are kept
+
+The server keeps a copy of a preset before it saves over it, and of changes that were never saved. Somebody can choose
+how many of these are kept of each preset. `GET /most-versions` tells it:
+
+    { "most": 10, "chosen": true }
+
+| Field | Kind | What it is |
+|---|---|---|
+| `most` | Whole number or `null` | How many of each preset are kept, or `null` for all. Without a choice it is 10 |
+| `chosen` | True or false | `false` if some presets have more than `most`, and nobody said yet whether those may go. **Nothing is deleted then.** Ask the person, and offer `most` and to keep all |
+
+`POST /most-versions` changes it. It takes `{ "most": 20 }`, with a number from 1 to 1000 or `null`, and answers with
+204. **Old ones over that number are deleted for good,** and some can be the only copy of a sound. So first ask
+`GET /most-versions/{most}`, show its answer, and let the person confirm. It tells what would go:
+
+    { "going": 42, "presets": 3, "until": "2026-12-30T18:20:05" }
+
+`going` is how many would go, `presets` of how many slots, and `until` when the newest one of these was kept, by the
+server's clock and in its own time zone, or `null` if none would. If `going` is 0, there is nothing to confirm.
+
+`/versions/{index}` can list more than `most`, as it also has the versions in backups. What was copied to S3 stays
+there. After a restore from S3, `chosen` can be `false` again.
+
+All three answer with 404 if the server has a pretend pedal. 422 says in words that the number cannot be chosen, or that
+the server was started with `--view-only`. Without `most`, `POST` is refused with 422 too. Servers whose
+[`version`](api.md#whether-the-app-fits-the-server) is below 4 do not have these addresses.
+
 ## Files
 
 Two addresses give presets as files that HX Edit can open, too. Both need the header `x-firewalker`.

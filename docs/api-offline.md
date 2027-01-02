@@ -154,7 +154,8 @@ writes, it describes the result, and refuses it unless that is the same as `stor
 as text, which can be `null`, do not count.
 
 What is replaced is always copied first, into a backup of its own, called "before sending". Unless the slot was empty,
-the old preset also stays among the earlier versions of that slot, even if only a few backups are kept.
+the old preset also joins the earlier versions of that slot, which [have a number of their
+own](api-addresses.md#how-many-earlier-versions-are-kept).
 
 Somebody may use the pedal just then. If they do so right before the edit is written, the answer is `wait`. If they turn
 a knob of this preset or load the slot while it is being written, the slot gets the edit, but the pedal goes on playing

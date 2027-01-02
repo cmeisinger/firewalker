@@ -2693,6 +2693,40 @@ fn an_earlier_version_is_put_back_and_can_be_undone() {
     assert!(rig.pedal.earlier(PRESETS).is_err());
 }
 
+/// Hearing the oldest one first keeps what was playing, which is one too many then.
+#[test]
+fn a_version_that_somebody_hears_does_not_go_meanwhile() {
+    let mut rig = Rig::new("versions-limit");
+    library(&rig).limit_versions(Some(2)).unwrap();
+    for value in [0.75, 0.25, 0.5, 0.6] {
+        rig.pedal.set_param(1, 0, value).unwrap();
+        rig.settle();
+        rig.pedal.save().unwrap();
+        rig.settle();
+    }
+    let versions = rig.pedal.earlier(0).unwrap();
+    assert_eq!(versions.len(), 2, "the oldest went with each new one");
+    let oldest = versions[1].id.clone();
+    rig.pedal.set_param(1, 0, 0.9).unwrap();
+    rig.settle();
+    rig.pedal.hear_version(&oldest).unwrap();
+    rig.until("it plays", |s| s.version.as_ref() == Some(&oldest));
+    rig.settle();
+    let versions = rig.pedal.earlier(0).unwrap();
+    assert!(versions.iter().any(|v| v.id == oldest), "{versions:?}");
+    // It is saved nowhere else, so it is kept once more when somebody leaves it.
+    let heard = first_knob(&rig.pedal.state());
+    rig.pedal.keep_dropped();
+    rig.pedal.select_preset(1).unwrap();
+    rig.settle();
+    let versions = rig.pedal.earlier(0).unwrap();
+    assert_eq!(versions.len(), 2);
+    assert!(versions.iter().all(|v| v.id != oldest));
+    let copy = library(&rig).read_copy(&versions[0].id, 0, &[]);
+    let copy = Preset::parse(&copy.unwrap().unwrap().bytes.unwrap()).unwrap();
+    assert!((copy.slots[1].values[0] - heard).abs() < 0.001);
+}
+
 /// The one that plays is loaded again then, which the pedal may announce right away, late or never.
 #[test]
 fn undoing_a_restore_takes_back_just_that() {

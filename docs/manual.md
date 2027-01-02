@@ -293,6 +293,16 @@ the app, such as with **Load 01B without saving**. Those changes are marked **Ne
 you save on the pedal itself, and does not keep changes that you leave behind there. The list goes by the slot, so after
 moving presets it can also have versions of another one. Its name is shown with each.
 
+The server keeps the newest 10 of each preset, and **Settings > Backups > Earlier versions of each preset** chooses
+another number, or all. What else to know:
+
+- When there are more, the oldest go for good, but the newest one that you had saved always stays. The same sound twice
+  counts once.
+- Versions in your backups do not count, so the list can be longer.
+- If some presets have more when you update Firewalker, or after **Restore from S3**, nothing is deleted until you
+  choose. The Backups page and the list of versions ask you.
+- What was copied to S3 stays there.
+
 ### Changes from before the pedal was switched off
 
 If you switch the pedal off with unsaved changes, the Live page offers them the next time. **Bring back** loads that

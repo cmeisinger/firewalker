@@ -499,7 +499,10 @@ impl Device for Pedal {
 
     fn poll(&mut self) -> Result<bool> {
         let is_busy = self.restoring.is_some() || self.copying.is_some() || self.keeping.is_some();
-        if !is_busy && self.library.tidy() {
+        // What somebody listens to may be one that would go, and the app says that it is there.
+        let is_listening = !self.heard.is_empty() || !self.tries.numbers().is_empty();
+        let in_use = is_listening.then_some(self.state.preset);
+        if !is_busy && self.library.tidy(in_use) {
             self.backups().version += 1;
             return Ok(true);
         }

@@ -828,6 +828,62 @@ async fn how_many_backups_to_keep_is_chosen_from_the_app_only() {
 }
 
 #[tokio::test]
+async fn how_many_versions_to_keep_is_chosen_from_the_app_only() {
+    let folder = std::env::temp_dir().join(format!("firewalker-versions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let library = firewalker::backup::Library::new(folder.clone());
+    for (slot, count) in [(0, 12), (1, 11), (2, 3)] {
+        for number in 0..count {
+            let bytes = format!("{slot} {number}");
+            library.keep(slot, "Lead", bytes.as_bytes()).unwrap();
+        }
+    }
+    let address = serve_with(SimulatedPedal::new(), None, Some(library.clone()), None).await;
+    let json = "X-Firewalker: 1\r\nContent-Type: application/json\r\n";
+    let most = async || String::from_utf8(fetch(address, "/most-versions").await.1).unwrap();
+    assert_eq!(most().await, r#"{"most":10,"chosen":false}"#);
+    let count: Value =
+        serde_json::from_slice(&fetch(address, "/most-versions/10").await.1).unwrap();
+    assert_eq!((&count["going"], &count["presets"]), (&json!(3), &json!(2)));
+    assert!(count["until"].as_str().unwrap().len() == 19);
+    let foreign = "Origin: http://evil.example\r\nContent-Type: application/json\r\n";
+    let answers = [
+        (foreign, r#"{"most":2}"#, "403"),
+        (json, r#"{"most":0}"#, "422"),
+        (json, r#"{"most":1001}"#, "422"),
+        (json, r#"{"most":"all"}"#, "422"),
+        // Left out by mistake, it must not count as a choice.
+        (json, "{}", "422"),
+        (json, r#"{"most":null}"#, "204"),
+        (json, r#"{"most":5}"#, "204"),
+    ];
+    for (headers, body, right) in answers {
+        let answer = asked_with(address, "POST /most-versions", headers, body.as_bytes()).await;
+        assert_eq!(answer.split(' ').nth(1), Some(right), "{headers} {body}");
+    }
+    assert_eq!(most().await, r#"{"most":5,"chosen":true}"#);
+    assert_eq!(
+        library.versions_going(5).len(),
+        13,
+        "only the pedal's thread removes them"
+    );
+    let to_look = SimulatedPedal::new().read_only(true);
+    let address = serve_with(to_look, None, Some(library.clone()), None).await;
+    let answer = asked_with(address, "POST /most-versions", json, br#"{"most":3}"#).await;
+    assert!(answer.contains(" 422") && answer.contains("only lets you look"));
+    assert_eq!(library.versions_going(5).len(), 13);
+    std::fs::remove_dir_all(&folder).unwrap();
+    // A pretend pedal has none.
+    let address = server().await;
+    for path in ["/most-versions", "/most-versions/2"] {
+        let head = fetch(address, path).await.0;
+        assert_eq!(head.split(' ').nth(1), Some("404"), "{path}");
+    }
+    let answer = asked_with(address, "POST /most-versions", json, br#"{"most":2}"#).await;
+    assert_eq!(answer.split(' ').nth(1), Some("404"));
+}
+
+#[tokio::test]
 async fn a_quiet_phone_still_hears_from_the_server() {
     let (mut phone, _) = Phone::join(server().await).await;
     phone.next("tick").await;

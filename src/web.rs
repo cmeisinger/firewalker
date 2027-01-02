@@ -1,6 +1,7 @@
 //! Serves the phone app and its live connection.
 
 use std::borrow::{Borrow, Cow};
+use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::pin::{Pin, pin};
@@ -23,6 +24,7 @@ use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 
+use crate::backup::limit::Limit;
 use crate::backup::{self, Library};
 use crate::connections::{Limits, Seats, Watched};
 use crate::device::{Compared, Gear};
@@ -188,7 +190,12 @@ pub fn router(
             models_to_fit,
             to_copy,
         ))
-        .merge(most_backups(keeping, remote.clone(), engine))
+        .merge(most_backups(
+            keeping.clone(),
+            remote.clone(),
+            engine.clone(),
+        ))
+        .merge(most_versions(keeping, engine))
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
         .merge(crate::keeping::router())
@@ -350,6 +357,73 @@ fn most_backups(library: Option<Library>, remote: Remote, engine: Engine) -> Rou
         .route("/most-backups/{most}", get(count))
 }
 
+/// How many earlier versions of each preset are kept.
+#[derive(Serialize)]
+struct MostVersions {
+    /// `None` keeps all.
+    most: Option<usize>,
+    /// If not, more than `most` are there, and none goes until somebody chose.
+    chosen: bool,
+}
+
+/// What somebody chose for that.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WantedVersions {
+    #[serde(deserialize_with = "Option::deserialize")]
+    most: Option<usize>,
+}
+
+/// The page asks how many earlier versions of each preset are kept, and how many would go with another number. Then it
+/// says which.
+fn most_versions(library: Option<Library>, engine: Engine) -> Router {
+    let (to_count, to_change) = (library.clone(), library.clone());
+    let now = move || async move {
+        let limit = from_disk(move || library.map(|l| l.versions_limit())).await;
+        let Some(limit) = limit else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let (most, chosen) = match limit {
+            Limit::All => (None, true),
+            Limit::Most(most) => (Some(most), true),
+            Limit::Asked(most) => (Some(most), false),
+        };
+        Json(MostVersions { most, chosen }).into_response()
+    };
+    let count = move |Path(most): Path<usize>| async move {
+        let going = from_disk(move || to_count.map(|l| l.versions_going(most))).await;
+        let Some(going) = going else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let presets: BTreeSet<_> = going.iter().map(|one| one.index).collect();
+        let last = going.iter().map(|one| one.kept).max();
+        let until = last.map(|time| time.format("%Y-%m-%dT%H:%M:%S").to_string());
+        let (going, presets) = (going.len(), presets.len());
+        Json(serde_json::json!({ "going": going, "presets": presets, "until": until }))
+            .into_response()
+    };
+    let change = move |headers: HeaderMap, Json(wanted): Json<WantedVersions>| async move {
+        if !is_own_page(&headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let refused = |problem: &str| {
+            let problem = Json(serde_json::json!({ "problem": problem }));
+            (StatusCode::UNPROCESSABLE_ENTITY, problem).into_response()
+        };
+        if engine.told()["read_only"] == true {
+            return refused("This server only lets you look.");
+        }
+        match from_disk(move || to_change.map(|l| l.limit_versions(wanted.most))).await {
+            Some(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+            Some(Err(problem)) => refused(&problem),
+            None => StatusCode::NOT_FOUND.into_response(),
+        }
+    };
+    Router::new()
+        .route("/most-versions", get(now).post(change))
+        .route("/most-versions/{most}", get(count))
+}
+
 /// Which apps fit this server. `docs/api.md` says what belongs to it, and when these go up.
 #[derive(Serialize)]
 struct Api {
@@ -359,7 +433,7 @@ struct Api {
     oldest: u32,
 }
 const API: Api = Api {
-    version: 3,
+    version: 4,
     oldest: 1,
 };
 

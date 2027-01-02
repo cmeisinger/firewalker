@@ -27,6 +27,7 @@ $("close-versions").onclick = () => $("versions").close();
 /** Ask the server for the versions of that slot, and list them. */
 async function listVersions() {
   const index = versionsOf;
+  loadMostVersions();
   differences.clear(); // whoever taps meanwhile is not told what was so before
   const versions = await ask(`/versions/${index}`);
   if (!$("versions").open || versionsOf !== index) return;

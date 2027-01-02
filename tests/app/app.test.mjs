@@ -3557,6 +3557,82 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await isKept("12");
 });
 
+test("how many earlier versions to keep is chosen, and nothing goes before somebody said so", async () => {
+  await enterWithBackups();
+  await page.run(() => {
+    const ask = window.fetch;
+    const count = { going: 42, presets: 3, until: "2026-12-30T23:30:00" };
+    Object.assign(window, { kept: { most: 10, chosen: false }, count, chosen: [], onS3: false });
+    window.fetch = async (path, options) => {
+      if (path === window.lost) throw new TypeError("no answer");
+      if (path === "/remote") return Response.json({ enabled: window.onS3 });
+      if (path.startsWith("/most-versions/")) return Response.json(window.count);
+      if (path !== "/most-versions") return ask(path, options);
+      if (options?.method !== "POST") return Response.json(window.kept);
+      if (window.refuses) return Response.json({ problem: "The disk is full." }, { status: 422 });
+      const { most } = JSON.parse(options.body);
+      window.kept = { most, chosen: true };
+      window.chosen.push(most);
+      return new Response(null, { status: 204 });
+    };
+    loadMostVersions();
+  });
+  const choose = (value) => page.run((most) => {
+    $("most-versions").value = most;
+    $("most-versions").dispatchEvent(new Event("change"));
+  }, value);
+  const words = () => page.text("#fewer-backups-text");
+  const isOpen = (wanted) => page.until(`the question ${wanted}`, (w) => $("fewer-backups").open === w, wanted);
+  const isKept = (wanted) => page.until(`kept ${wanted}`, (w) => $("most-versions").value === w, wanted);
+  await isKept("ask");
+  const open = "#keep-versions .too-many-versions";
+  assert.match(await page.text(open), /more than 10 earlier versions\. Nothing is deleted until you choose\./);
+  await page.tap(`${open} button`);
+  await isOpen(true);
+  assert.equal(await page.text("#fewer-backups-title"), "Keep only 10 versions of each preset?");
+  assert.match(await words(), /deletes 42 old versions of 3 presets from the server, up to Dec 30, 2026\. From then/);
+  assert.equal(await page.text("#confirm-fewer"), "Delete 42");
+  await page.tap("#cancel-fewer");
+  assert.deepEqual(await page.run(() => window.chosen), []);
+  await isKept("ask");
+  await page.tap(`${open} button:last-child`);
+  await isKept("");
+  await page.until("no question", () => $("keep-versions").querySelector(".too-many-versions").hidden);
+
+  await page.run(() => { window.onS3 = true; window.count = { ...window.count, going: 1, presets: 1 }; });
+  await choose("5");
+  await isOpen(true);
+  assert.match(await words(), /^This deletes an old version of one preset .+ What was copied to S3 stays there\. From/);
+  await isKept("");
+  await page.tap("#confirm-fewer");
+  await isKept("5");
+  // Nothing to lose, nothing to ask.
+  await page.run(() => { window.count = { going: 0, presets: 0, until: null }; });
+  await choose("20");
+  await isKept("20");
+  assert.deepEqual(await page.run(() => window.chosen), [null, 5, 20]);
+
+  for (const lost of ["/most-versions/5", "/remote"]) {
+    await page.run((path) => { window.lost = path; $("message").textContent = ""; }, lost);
+    await choose("5");
+    await page.until("words", () => /did not answer/.test($("message").textContent));
+  }
+  await page.run(() => { window.lost = null; window.refuses = true; });
+  await choose("");
+  await page.until("why", () => /The disk is full/.test(document.body.textContent));
+  await page.run(() => { window.lost = "/most-versions"; $("message").textContent = ""; });
+  await choose("");
+  await page.until("words", () => /did not answer/.test($("message").textContent));
+  // Another number, chosen in some other way.
+  await page.run(() => { window.lost = null; window.kept = { most: 12, chosen: true }; loadMostVersions(); });
+  await isKept("12");
+  // Whoever may only look cannot answer.
+  await page.tell({ backups: NONE, simulated: false, read_only: true });
+  await page.run(() => { window.kept = { most: 10, chosen: false }; loadMostVersions(); });
+  await isKept("ask");
+  assert.equal(await page.shown(open), false);
+});
+
 test("a backup is started and followed", async () => {
   await enterWithBackups();
   assert.equal(await page.text("#backup-status"), "Nothing has been backed up yet.");

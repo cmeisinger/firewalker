@@ -33,7 +33,7 @@ An app that shows photos has to show who took them and their licenses. Both are 
 
 `GET /api` needs no passcode, and also answers while Line 6's files are still missing:
 
-    { "version": 3, "oldest": 1 }
+    { "version": 4, "oldest": 1 }
 
 - `version` goes up with everything that is added to the API.
 - `oldest` is the oldest version that still works as it did. It only goes up if something changes or goes away.
@@ -459,6 +459,7 @@ that is `false` again, `is_kept` says whether there is an idea, and `problem` wh
 | `GET /saved`, `GET /versions/{index}`, `GET /versions/{index}/{backup}`, `GET /tries/{number}` | [Saved and earlier versions](api-addresses.md#saved-and-earlier-versions) of a preset |
 | `GET /backups`, `GET /backups/{id}` | [Backups](api-addresses.md#backups), and what is in them |
 | `GET /most-backups`, `POST /most-backups`, `GET /most-backups/{most}` | [How many backups are kept](api-addresses.md#how-many-backups-are-kept) |
+| `GET /most-versions`, `POST /most-versions`, `GET /most-versions/{most}` | [How many earlier versions are kept](api-addresses.md#how-many-earlier-versions-are-kept) |
 | `GET /presets/{index}`, `GET /setlist`, `POST /files`, `POST /responses` | [Files](api-addresses.md#files): presets out and in, and impulse responses |
 | `GET /settings`, `GET /firmware` | [The pedal itself](api-addresses.md#the-pedal-itself): its settings, and the newest firmware |
 | `POST /tracks`, `POST /tracks/{id}/{at}`, `GET /ideas/{id}/{which}` | [Tracks and ideas](api-addresses.md#tracks-and-ideas) as files |
