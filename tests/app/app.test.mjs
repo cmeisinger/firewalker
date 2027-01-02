@@ -3610,6 +3610,13 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
   await page.tap("#confirm-fewer");
   await page.until("the new number", () => $("confirm-fewer").textContent === "Delete 9" && $("fewer-backups").open);
   assert.deepEqual(await page.run(() => window.chosen), [null]);
+  await page.run(() => { window.lost = "/most-versions/5"; $("message").textContent = ""; });
+  await page.tap("#confirm-fewer");
+  await page.until("words", () => /did not answer/.test($("message").textContent));
+  assert.deepEqual(await page.run(() => window.chosen), [null], "it cannot know how many there are now");
+  await page.run(() => { window.lost = null; });
+  await choose("5");
+  await isOpen(true);
   await page.tap("#confirm-fewer");
   await isKept("5");
   // Nothing to lose, nothing to ask.
@@ -3630,6 +3637,9 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
   await choose("");
   await page.until("words", () => /did not answer/.test($("message").textContent));
   // Another number, chosen in some other way.
+  await page.run(() => { window.lost = null; window.kept = { most: 1, chosen: true }; loadMostVersions(); });
+  await isKept("1");
+  assert.equal(await page.run(() => $("most-versions").selectedOptions[0].text), "1 version");
   await page.run(() => { window.lost = null; window.kept = { most: 12, chosen: true }; loadMostVersions(); });
   await isKept("12");
   await page.run(() => { versionsOf = 0; $("versions").showModal(); listVersions(); });
