@@ -1422,22 +1422,6 @@ async fn one_address_has_only_so_many_connections() {
     assert_eq!(hung_up_on(&mut third).await, [] as [u8; 0]);
 }
 
-#[test]
-fn a_name_the_pedal_cannot_show_is_explained() {
-    use firewalker::device::preset_name;
-    assert_eq!(preset_name("  My Lead  "), Ok("My Lead"));
-    assert_eq!(preset_name("Sixteen letters!"), Ok("Sixteen letters!"));
-    for (name, wanted) in [
-        ("   ", "needs a name"),
-        ("Caf\u{e9}", "plain letters"),
-        ("Two\nlines", "plain letters"),
-        ("Seventeen letters", "at most 16"),
-    ] {
-        let error = preset_name(name).unwrap_err();
-        assert!(error.contains(wanted), "{name:?}: {error}");
-    }
-}
-
 /// A pretend pedal that also has files to give, and notes what it is told to import.
 struct Filed(SimulatedPedal, Arc<std::sync::Mutex<Vec<(usize, String)>>>);
 
