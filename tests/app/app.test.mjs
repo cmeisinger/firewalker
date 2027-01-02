@@ -3603,7 +3603,7 @@ test("how many earlier versions to keep is chosen, and nothing goes before someb
   await page.run(() => { window.onS3 = true; window.count = { ...window.count, going: 1, presets: 1 }; });
   await choose("5");
   await isOpen(true);
-  assert.match(await words(), /^This deletes an old version .+ Dec 30, 2026\. .+ copied to S3 stays there\./);
+  assert.match(await words(), /^This deletes one old version .+ Dec 30, 2026\. .+ copied to S3 stays there\./);
   await isKept("");
   // More came while the question was open.
   await page.run(() => { window.count = { ...window.count, going: 9 }; });

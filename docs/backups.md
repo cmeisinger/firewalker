@@ -70,8 +70,10 @@ slot: 10, unless you choose another number or **All of them**. When there are mo
 - While somebody listens to a version or keeps tries, none of that slot goes until another preset is loaded.
 - If a slot already has more than 10 when the server starts and nobody ever chose a number, nothing goes until somebody
   does. That is so after an update from 1.5.0 or older, or if you copied the folder from another computer. The same is
-  true if **Restore from S3** brings back more than the number you chose, if the file with your choice,
-  `.versions-at-most`, makes no sense, or if some of the copies cannot be read.
+  true if **Restore from S3** brings back more than the number you chose, or if the file with your choice,
+  `.versions-at-most`, cannot be read or makes no sense.
+- If you did choose a number, it also counts for copies that you put into the folder. Choose **All of them** before you
+  copy many there.
 - On S3 nothing is deleted. Every copy that was sent there stays.
 - Files that you put into that folder yourself neither count nor go, unless they are named like the server's own.
 - Nothing goes while something is being backed up or restored.

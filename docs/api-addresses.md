@@ -244,7 +244,7 @@ how many of these are kept for each slot. `GET /most-versions` tells it:
 | Field | Kind | What it is |
 |---|---|---|
 | `most` | Whole number or `null` | How many are kept for each slot, or `null` for all. Without a choice it is 10 |
-| `chosen` | True or false | `false` if some slots have more than `most`, and nobody said yet whether those may go. **Nothing is deleted then.** Ask the person, and offer `most` and to keep all. It is also `false` while old versions come back from S3, and if the server cannot read what was chosen. `true` does not mean that somebody chose: it is also `true` if there never were too many |
+| `chosen` | True or false | `false` if some slots have more than `most`, and nobody said yet whether those may go. **Nothing is deleted then.** Ask the person, and offer `most` and to keep all. It is also `false` while old versions come back from S3, and if the server cannot read what was chosen. `true` does not mean that somebody chose: it is also `true` if no slot had too many when the server started |
 
 `POST /most-versions` changes it. It takes `{ "most": 20 }`, with a number from 1 to 1000 or `null`, and answers with
 204. **Old ones over that number are then deleted for good,** and some can be the only copy of a sound. So first ask
@@ -260,11 +260,13 @@ is loaded, if somebody listened to a version or kept a try. `version` in [`backu
 when some went.
 
 `/versions/{index}` can list more than `most`, as it also has the versions in backups. What was copied to S3 stays
-there. After a restore from S3, `chosen` can be `false` again.
+there. After a restore from S3, `chosen` can be `false` again. While old versions are coming back, `POST` refuses every
+number with 422 and says so. Only `null` is taken then.
 
-`POST` answers with 404 if the server has a pretend pedal. 422 says in words that the number cannot be chosen, or that
-the server was started with `--view-only`. Without `most`, `POST` is refused with 422 too. Servers whose
-[`version`](api.md#whether-the-app-fits-the-server) is below 4 do not have these addresses.
+`POST` answers with 404 if the server has a pretend pedal, and `GET` then says that all are kept. 422 says in words that
+the number cannot be chosen now or at all, or that the server was started with `--view-only`. Without `most`, `POST` is
+refused with 422 too. Servers whose [`version`](api.md#whether-the-app-fits-the-server) is below 4 do not have these
+addresses.
 
 ## Files
 

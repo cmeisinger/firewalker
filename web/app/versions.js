@@ -110,7 +110,8 @@ function drawVersions() {
 function versionsInWords(versions) {
   if (!versions) return "They could not be loaded. Try again.";
   const limit = versionsKept?.chosen && versionsKept.most
-    ? ` It keeps the newest ${versionsKept.most} of each preset, which Settings > Backups can change.` : "";
+    ? ` It keeps the newest ${versionsKept.most} of each preset, and those in your backups.`
+      + " You can choose another number under Settings > Backups." : "";
   const kept = "The server keeps one when you save here, make a backup or let go of unsaved changes, but not when you"
     + ` save on the pedal itself.${limit}`;
   // A copy is made right before a save, so its time is that of the save which replaced it.

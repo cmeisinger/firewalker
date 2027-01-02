@@ -227,8 +227,8 @@ async function chooseVersions(most, isAgain = false) {
   if (!going) return keepVersions(most);
   // Without a zone in it, a phone elsewhere shows the server's day, as the file has it.
   const day = new Date(until).toLocaleDateString([], { dateStyle: "medium" });
-  if (isAgain) say("There are more old versions now than before. Look at the number.");
-  const which = going === 1 ? `an old version from the server, of ${day}`
+  if (isAgain) say("There are more old versions now. Look at the new number before you delete them.");
+  const which = going === 1 ? `one old version from the server. It is from ${day}`
     : `${going} old versions of ${ofPresets === 1 ? "one preset" : `${ofPresets} presets`} from the server. The newest`
       + ` of them is from ${day}`;
   askBeforeFewer(`Keep only ${inVersions(most)} of each preset?`, [

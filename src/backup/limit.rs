@@ -270,8 +270,8 @@ impl Library {
     fn decide(&self) -> Option<usize> {
         let has_looked = std::mem::replace(&mut self.care().has_looked, true);
         let mut written = self.limit_written();
-        // The server was off, and may have been another one. Many can be there now that nobody was asked about: a folder
-        // that was put there, or what an older version kept, as that one never deleted any.
+        // The server was off, and may have been another one. Many can be there now that nobody was asked about: a
+        // folder that was put there, or what an older version kept, as that one never deleted any.
         if let Written::Unasked(most) = written
             && !has_looked
         {
