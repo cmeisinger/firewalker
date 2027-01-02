@@ -68,10 +68,11 @@ slot: 10, unless you choose another number or **All of them**. When there are mo
 - Copies that are the same count once. If a slot has too many files, the older ones of these go first, and others only
   if that is not enough.
 - While somebody listens to a version or keeps tries, none of that slot goes until another preset is loaded.
-- As long as nobody chose a number, only as many go as this server adds. If a slot has more than 10 for another reason,
-  nothing goes until somebody chooses. That is so after an update from 1.5.0 or older, or if you copied the folder from
-  another computer. The same is true if **Restore from S3** brings back more than the number you chose, or if the file
-  with your choice, `.versions-at-most`, cannot be read or makes no sense.
+- As long as nobody chose a number, only as many of a slot go as the server itself has just added there. If a slot has
+  more than 10 for another reason, nothing goes until somebody chooses, such as after an update from 1.5.0 or older, or
+  if you copied files into the folder. Older copies of a sound that is there again do not count for this, and may go.
+- Nothing goes either if **Restore from S3** brings back more than the number you chose, or if the file with your
+  choice, `.versions-at-most`, cannot be read or makes no sense. Then somebody has to choose again.
 - If you did choose a number, it also counts for copies that you put into the folder. Choose **All of them** before you
   copy many there.
 - On S3 nothing is deleted. Every copy that was sent there stays.
