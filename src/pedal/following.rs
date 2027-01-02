@@ -94,17 +94,22 @@ impl Pedal {
                     let before = self.loaded.take();
                     self.changed_on_pedal(before);
                 }
-                let is_check = self.edits.wants_check();
-                if is_check || self.edits.wants_stored() {
+                if self.edits.wants_check() {
+                    match link.stored_preset(info.preset) {
+                        Err(Error::UnreadablePreset(_) | Error::Device(_)) => {
+                            if self.edits.not_checked() {
+                                self.read_at.get_or_insert(Instant::now() + READ_BACK);
+                            }
+                        }
+                        other => self.edits.check(preset, other?.as_ref()),
+                    }
+                }
+                if self.edits.wants_stored() {
                     let stored = match link.stored_preset(info.preset) {
                         Err(Error::UnreadablePreset(_) | Error::Device(_)) => None,
                         other => other?,
                     };
-                    if is_check {
-                        self.edits.check(preset, stored.as_ref());
-                    } else {
-                        self.edits.take_stored(stored.as_ref());
-                    }
+                    self.edits.take_stored(stored.as_ref());
                 }
                 let was_edited = self.edits.edited();
                 if self.edits.doubt() {

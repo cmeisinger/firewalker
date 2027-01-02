@@ -40,6 +40,8 @@ pub struct Edits {
     /// A knob or a block was announced while a preset was being loaded. That can be a part of loading it, or somebody
     /// who was quick. Only the stored copy tells.
     suspected: bool,
+    /// How many times the stored copy could not be read for that.
+    unanswered: u8,
     /// Whether there were unsaved changes at the last look and at the one before, though it was never seen how the
     /// preset is without them.
     unseen: bool,
@@ -84,6 +86,9 @@ const LOOKS_FOR_LOADING: u8 = 2;
 /// change by the app. The pedal can describe the old value for a moment after that one.
 const LOOKS: u8 = 2;
 const LOOKS_AFTER_OURS: u8 = 3;
+
+/// How many times the pedal is asked for the stored copy, if it does not give it.
+const MOST_UNANSWERED: u8 = 3;
 
 /// The stored copy of what is playing. It is only read if there is a reason.
 #[derive(Default)]
@@ -199,6 +204,7 @@ impl Edits {
         self.snapshot = Snapshot::Known;
         self.fresh = Fresh::Unknown;
         self.suspected = false;
+        self.unanswered = 0;
         self.unseen = false;
         self.was_unseen = false;
     }
@@ -303,16 +309,27 @@ impl Edits {
 
     /// Whether the stored copy has to tell if somebody changed something while the preset was being loaded.
     pub fn wants_check(&self) -> bool {
-        self.suspected && self.loading.is_none() && !self.switching && self.clean.is_some()
+        self.suspected
+            && self.unanswered < MOST_UNANSWERED
+            && self.loading.is_none()
+            && !self.switching
+            && self.clean.is_some()
     }
 
-    /// Compare what was loaded with the stored copy. An empty slot has none, and nothing to lose.
+    /// The pedal did not give the stored copy, or one that makes no sense. True if it should be asked again.
+    pub fn not_checked(&mut self) -> bool {
+        self.unanswered += 1;
+        self.unanswered < MOST_UNANSWERED
+    }
+
+    /// Compare what was loaded with the stored copy. An empty slot has none, and nothing to lose. Snapshots that do not
+    /// play are left out, as the pedal rewrites those of older firmware while it loads them.
     pub fn check(&mut self, loaded: &Preset, stored: Option<&Preset>) {
         self.suspected = false;
         let Some(stored) = stored else {
             return;
         };
-        if !has_all(stored, loaded) {
+        if differs(loaded, stored) {
             self.edited = true;
             self.clean = None;
             self.unseen = true;

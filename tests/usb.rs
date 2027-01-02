@@ -367,11 +367,32 @@ fn a_change_on_the_pedal_right_after_the_app_loaded_a_preset_is_unsaved() {
         rig.xl().announce(30);
         assert!(rig.settle_long().edited, "{late} ms late");
     }
-    // What the pedal says of a block because it loads it is no change.
-    let mut rig = Rig::new("not-quick");
+    // The pedal may not give the stored copy at once.
+    let mut rig = Rig::new("quick-and-busy");
+    rig.settle_long();
     rig.pedal.select_preset(1).unwrap();
-    rig.xl().announce(49);
-    assert!(!rig.settle_long().edited);
+    rig.xl().busy.insert(op::FETCH_PRESET, 1);
+    rig.xl().turn(1, false, 0, Value::F32(0.33));
+    rig.xl().announce(30);
+    assert!(rig.settle_long().edited);
+}
+
+/// What the pedal says of a block because it loads it is no change. Nor is what it rewrites in a preset that older
+/// firmware saved.
+#[test]
+fn what_the_pedal_says_while_the_app_loads_a_preset_is_no_change() {
+    for rewrites in [false, true] {
+        for (late, event) in [(0, 49), (100, 49), (250, 49), (100, 30)] {
+            let mut rig = Rig::new(&format!("not-quick-{rewrites}-{late}-{event}"));
+            rig.xl().rewrites = rewrites;
+            rig.pedal.select_preset(1).unwrap();
+            let end = Instant::now() + Duration::from_millis(late);
+            rig.until("it says something", |_| Instant::now() >= end);
+            rig.xl().announce(event);
+            let state = rig.settle_long();
+            assert!(!state.edited, "{event}, {late} ms late: {rewrites}");
+        }
+    }
 }
 
 /// Switch the first block on the pedal itself.
