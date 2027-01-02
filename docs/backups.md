@@ -60,18 +60,19 @@ whenever there are more, the oldest first:
 ### How many earlier versions are kept
 
 **Earlier versions of each preset** on the Backups page says how many copies `backups/before saving/` may have of each
-slot: 10, unless you choose another number or **All of them**. With a number, the oldest go for good when there are
-more:
+slot: 10, unless you choose another number or **All of them**. When there are more, the oldest are deleted for good:
 
 - The newest copy of something that was saved always stays, as ten changes that were never saved could otherwise push
-  out all of those. So does the copy made last, in case the server's clock is wrong.
-- Copies that are the same count once. If a slot has too many, the older ones of these go first.
+  out all of those. So does the copy made last, in case the server's clock is wrong. With a very small number, a slot
+  can therefore have one or two more.
+- Copies that are the same count once. If a slot has too many files, the older ones of these go first, and others only
+  if that is not enough.
 - While somebody listens to a version or keeps tries, none of that slot goes until another preset is loaded.
-- If a slot has more than 10 when this version of Firewalker starts for the first time, nothing goes until somebody
-  chooses. The same is so if **Restore from S3** brings more back than the number you chose, or if the file with your
-  choice, `.versions-at-most`, cannot be read.
-- Nothing goes on S3, where each copy stays that was sent.
-- Files that you put into that folder yourself, under names of another kind, neither count nor go.
+- If a slot already has more than 10 when you update from 1.5.0 or older, nothing goes until somebody chooses. The same
+  is true if **Restore from S3** brings back more than the number you chose, or if the file with your choice,
+  `.versions-at-most`, cannot be read.
+- On S3 nothing is deleted. Every copy that was sent there stays.
+- Files that you put into that folder yourself neither count nor go, unless they are named like the server's own.
 - Nothing goes while something is being backed up or restored.
 - Everybody who can open the app can choose that number.
 

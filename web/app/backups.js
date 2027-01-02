@@ -198,8 +198,8 @@ const inVersions = (count) => `${count} ${count === 1 ? "version" : "versions"}`
 /** Nothing is deleted until one of these is tapped. */
 function questionAboutVersions(most) {
   return [
-    element("p", { textContent: `Some presets have more than ${most} earlier versions. Nothing is deleted until you`
-      + " choose." }),
+    element("p", { textContent: `Some presets may have more than ${most} earlier versions. Nothing is deleted until`
+      + " you choose." }),
     element("div", { className: "pair" },
       element("button", { type: "button", textContent: `Keep ${most} of each`, onclick: () => chooseVersions(most) }),
       element("button", { type: "button", textContent: "Keep all", onclick: () => keepVersions(null) })),
@@ -232,7 +232,7 @@ async function chooseVersions(most) {
   askBeforeFewer(`Keep only ${inVersions(most)} of each preset?`, [
     `This deletes ${which} from the server, up to ${day}.`,
     remote.enabled && "What was copied to S3 stays there.",
-    "From then on, each new one pushes out the oldest of its preset. This cannot be undone.",
+    "From then on, when a preset has more, its oldest go without a question. This cannot be undone.",
   ], `Delete ${going}`, () => keepVersions(most));
 }
 $("most-versions").onchange = () => {
