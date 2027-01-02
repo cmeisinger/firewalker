@@ -1723,6 +1723,15 @@ progress::-webkit-progress-value {
   align-content: start;
 }
 
+/* Above the list may be the question how many are kept. */
+#versions[open] {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.too-many-versions p {
+  margin-bottom: 10px;
+}
+
 .backup-list button {
   min-height: 64px;
   padding: 10px 16px;

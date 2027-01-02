@@ -845,7 +845,7 @@ async fn how_many_versions_to_keep_is_chosen_from_the_app_only() {
     let count: Value =
         serde_json::from_slice(&fetch(address, "/most-versions/10").await.1).unwrap();
     assert_eq!((&count["going"], &count["presets"]), (&json!(3), &json!(2)));
-    assert!(count["until"].as_str().unwrap().len() == 19);
+    assert_eq!(count["until"].as_str().unwrap().len(), 19);
     let foreign = "Origin: http://evil.example\r\nContent-Type: application/json\r\n";
     let answers = [
         (foreign, r#"{"most":2}"#, "403"),
