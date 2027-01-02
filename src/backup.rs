@@ -85,8 +85,8 @@ struct Care {
     opened: Option<String>,
     /// The copy of a single preset that was made last. It stays for the same reason as `made`.
     copied: Option<String>,
-    /// Since the server started, it was looked once whether there are too many earlier versions.
-    has_looked: bool,
+    /// How many such copies were added to each slot since it was last looked whether there are too many.
+    added: BTreeMap<usize, usize>,
 }
 
 /// A backup, as far as it matters for which ones go.
@@ -365,7 +365,7 @@ impl Library {
             made: None,
             opened: None,
             copied: None,
-            has_looked: false,
+            added: BTreeMap::new(),
         };
         Self {
             folder,
@@ -636,6 +636,7 @@ impl Library {
         }
         let mut care = self.care();
         care.copied = file.file_name().and_then(|n| n.to_str()).map(Into::into);
+        *care.added.entry(index).or_default() += 1;
         care.is_due = true;
         drop(care);
         Ok(file)

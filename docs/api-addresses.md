@@ -244,7 +244,7 @@ how many of these are kept for each slot. `GET /most-versions` tells it:
 | Field | Kind | What it is |
 |---|---|---|
 | `most` | Whole number or `null` | How many are kept for each slot, or `null` for all. Without a choice it is 10 |
-| `chosen` | True or false | `false` if some slots have more than `most`, and nobody said yet whether those may go. **Nothing is deleted then.** Ask the person, and offer `most` and to keep all. It is also `false` while old versions come back from S3, and if the server cannot read what was chosen. `true` does not mean that somebody chose: it is also `true` if no slot had too many when the server started |
+| `chosen` | True or false | `false` if some slots have more than `most`, and nobody said yet whether those may go. **Nothing is deleted then.** Ask the person, and offer `most` and to keep all. It is also `false` while old versions come back from S3, and if the server cannot read what was chosen. `true` does not mean that somebody chose: it is also `true` as long as no slot has more than what the server itself just added |
 
 `POST /most-versions` changes it. It takes `{ "most": 20 }`, with a number from 1 to 1000 or `null`, and answers with
 204. **Old ones over that number are then deleted for good,** and some can be the only copy of a sound. So first ask

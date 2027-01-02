@@ -1,12 +1,12 @@
 //! How many earlier versions of each preset are kept in the folder with what was saved over, and which ones go.
 //!
-//! Some of them are the only copy of a sound. So nothing goes until either somebody chose a number, or there are not
-//! more than the usual one whenever the server starts.
+//! Some of them are the only copy of a sound. So by a number that nobody chose, no more go than this server has just
+//! added. If there are more than that, from wherever they came, somebody is asked first.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use chrono::{Days, Local, NaiveDateTime};
 
@@ -28,6 +28,8 @@ const WAIT: &str = "wait ";
 pub const USUAL: usize = 10;
 /// Held while somebody decides or something goes, so that nothing goes by a number that no longer counts.
 static DECIDING: Mutex<()> = Mutex::new(());
+/// When this server started. One that started later knows by it that nothing is coming back any more.
+static STARTED: LazyLock<String> = LazyLock::new(|| Local::now().timestamp_micros().to_string());
 /// What somebody may choose.
 pub const CHOICES: std::ops::RangeInclusive<usize> = 1..=1000;
 
@@ -46,6 +48,8 @@ pub struct Going {
     pub file: String,
     pub index: usize,
     pub kept: NaiveDateTime,
+    /// The same sound has a newer date too. So nothing is lost with this one.
+    pub is_again: bool,
 }
 
 /// What the file says.
@@ -72,15 +76,15 @@ struct Copy {
     kept: NaiveDateTime,
     bytes: Vec<u8>,
     stays: bool,
+    is_again: bool,
 }
 
 impl Library {
     /// How many earlier versions of each preset to keep.
     pub fn versions_limit(&self) -> Limit {
-        let has_looked = self.care().has_looked;
         match self.limit_written() {
             Written::Chosen(limit) => limit,
-            Written::Unasked(most) if has_looked || self.has_room(most) => Limit::Most(most),
+            Written::Unasked(most) if self.going_unasked(most).is_some() => Limit::Most(most),
             // Nobody has to be asked if nothing would go.
             Written::Open(most) if self.has_room(most) => Limit::Most(most),
             Written::Unasked(most) | Written::Open(most) | Written::Waiting(most) => {
@@ -107,8 +111,16 @@ impl Library {
             Written::Unasked(most)
         } else if let Some(most) = after(ASK) {
             Written::Open(most)
-        } else if let Some(most) = after(WAIT) {
-            Written::Waiting(most)
+        } else if let Some((most, started)) = text
+            .strip_prefix(WAIT)
+            .and_then(|text| text.split_once(' '))
+            .and_then(|(most, started)| Some((number(most)?, started)))
+        {
+            if started == *STARTED {
+                Written::Waiting(most)
+            } else {
+                Written::Open(most)
+            }
         } else {
             Written::Unknown
         }
@@ -140,16 +152,16 @@ impl Library {
 
     /// Old versions are about to come back from S3. Somebody wants them, so none goes before all are here.
     pub fn hold_versions(&self) -> Result<()> {
-        self.mark_limit(WAIT)
+        self.mark_limit(|most| format!("{WAIT}{most} {}", *STARTED))
     }
 
     /// They are here. If there are too many now, somebody is asked again.
     pub fn ask_about_versions(&self) -> Result<()> {
-        self.mark_limit(ASK)
+        self.mark_limit(|most| format!("{ASK}{most}"))
     }
 
-    /// Put this before the number, unless all are kept anyway.
-    fn mark_limit(&self, mark: &str) -> Result<()> {
+    /// Write this about the number, unless all are kept anyway.
+    fn mark_limit(&self, marked: impl Fn(usize) -> String) -> Result<()> {
         let _deciding = deciding();
         match self.limit_written() {
             // What makes no sense deletes nothing either.
@@ -157,14 +169,26 @@ impl Library {
             Written::Chosen(Limit::Most(most) | Limit::Asked(most))
             | Written::Unasked(most)
             | Written::Open(most)
-            | Written::Waiting(most) => self.write_limit(&format!("{mark}{most}")),
+            | Written::Waiting(most) => self.write_limit(&marked(most)),
         }
     }
 
-    /// Whether no slot has more than so many. What cannot be read could be one more, so then it is not known.
+    /// Whether no slot has more different ones than so many. What cannot be read could be one more.
     fn has_room(&self, most: usize) -> bool {
         self.too_many_versions(most)
-            .is_ok_and(|going| going.is_empty())
+            .is_ok_and(|going| going.iter().all(|going| going.is_again))
+    }
+
+    /// What goes by a number that nobody chose: only as many of each slot as this server added since it last looked.
+    /// None if there are more. Then a folder was put there, or an older version ran, which never deleted any.
+    fn going_unasked(&self, most: usize) -> Option<Vec<Going>> {
+        let going = self.too_many_versions(most).ok()?;
+        let mut left = self.care().added.clone();
+        let is_own = going.iter().filter(|going| !going.is_again).all(|going| {
+            let left = left.entry(going.index).or_default();
+            left.checked_sub(1).map(|less| *left = less).is_some()
+        });
+        is_own.then_some(going)
     }
 
     /// The earlier versions that would go if at most so many of each preset were kept, the oldest first. One that
@@ -197,12 +221,14 @@ impl Library {
                     kept,
                     bytes,
                     stays,
+                    is_again: false,
                 });
             }
             going.extend(too_many(copies, most).into_iter().map(|copy| Going {
                 file: copy.file,
                 index,
                 kept: copy.kept,
+                is_again: copy.is_again,
             }));
         }
         going.sort_by(|a, b| (a.kept, &a.file).cmp(&(b.kept, &b.file)));
@@ -245,12 +271,11 @@ impl Library {
     /// Remove the earlier versions that are too many, except of the slot that is `in_use`. True if some went.
     pub(super) fn tidy_versions(&self, in_use: Option<usize>) -> bool {
         let _deciding = deciding();
-        let Some(most) = self.decide() else {
-            return false;
-        };
+        let going = self.decide();
+        // Those of the slot in use are still too many the next time.
+        self.care().added.retain(|index, _| Some(*index) == in_use);
         let mut went = 0;
-        for Going { file, .. } in self
-            .versions_going(most)
+        for Going { file, .. } in going
             .into_iter()
             .filter(|going| Some(going.index) != in_use)
         {
@@ -266,35 +291,26 @@ impl Library {
         went > 0
     }
 
-    /// The number that counts now, if there is one. Without the folder, there is nothing to decide about yet.
-    fn decide(&self) -> Option<usize> {
-        let has_looked = std::mem::replace(&mut self.care().has_looked, true);
-        let mut written = self.limit_written();
-        // The server was off, and may have been another one. Many can be there now that nobody was asked about: a
-        // folder that was put there, or what an older version kept, as that one never deleted any.
-        if let Written::Unasked(most) = written
-            && !has_looked
-        {
-            written = Written::Open(most);
-        }
-        // Whatever was coming back does not go on after a restart.
-        if let Written::Waiting(most) = written
-            && !has_looked
-        {
-            written = Written::Open(most);
-        }
-        let mark = match written {
-            Written::Chosen(Limit::Most(most)) | Written::Unasked(most) => return Some(most),
+    /// What may go now. Writes down if somebody has to be asked, or need not be any more. If that cannot be written,
+    /// nothing goes either, and it is looked at anew the next time.
+    fn decide(&self) -> Vec<Going> {
+        let mark = match self.limit_written() {
+            Written::Chosen(Limit::Most(most)) => return self.versions_going(most),
+            Written::Unasked(most) => match self.going_unasked(most) {
+                Some(going) => return going,
+                None => format!("{ASK}{most}"),
+            },
+            // Without the folder, there is nothing to decide about yet.
             Written::Open(most) if self.folder.is_dir() => {
                 let mark = if self.has_room(most) { UNASKED } else { ASK };
                 format!("{mark}{most}")
             }
-            _ => return None,
+            _ => return vec![],
         };
         if let Err(problem) = self.write_limit(&mark) {
             log::error(format_args!("{problem}"));
         }
-        None
+        vec![]
     }
 
     /// See again whether there are too many, as one that had to stay may go now.
@@ -331,20 +347,17 @@ fn too_many(mut copies: Vec<Copy>, most: usize) -> Vec<Copy> {
         newest_past &= !is_past;
     }
     // The same sound twice counts once, and is listed once, with its newest date.
-    let is_again: Vec<bool> = (0..copies.len())
-        .map(|at| copies[..at].iter().any(|c| c.bytes == copies[at].bytes))
-        .collect();
-    let staying = copies
-        .iter()
-        .zip(&is_again)
-        .filter(|(c, again)| c.stays && !**again);
+    for at in 0..copies.len() {
+        copies[at].is_again = copies[..at].iter().any(|c| c.bytes == copies[at].bytes);
+    }
+    let staying = copies.iter().filter(|c| c.stays && !c.is_again);
     let mut room = most.saturating_sub(staying.count());
     let mut going = vec![];
-    for (copy, is_again) in copies.into_iter().zip(is_again) {
+    for copy in copies {
         if copy.stays {
             continue;
         }
-        if is_again || room == 0 {
+        if copy.is_again || room == 0 {
             going.push(copy);
         } else {
             room -= 1;
@@ -417,7 +430,7 @@ mod tests {
         }
         let library = Library::new(folder.0.clone());
         assert!(!library.tidy(None));
-        let oldest = put(&folder, "01A Other", 1, " not saved", "x");
+        let oldest = there(&folder)[0].clone();
         library.keep(0, "Lead", b"new").unwrap();
         assert!(library.tidy(None));
         let left = there(&folder);
@@ -548,10 +561,89 @@ mod tests {
         }
         assert_eq!(library.versions_limit(), Limit::Asked(10));
         assert_eq!(there(&folder).len(), 30);
+        // Without too many, nobody has to be asked. Then some come while the server runs.
+        for file in &there(&folder)[10..] {
+            fs::remove_file(folder.0.join(REPLACED).join(file)).unwrap();
+        }
+        library.look_for_old();
+        assert!(!library.tidy(None));
+        assert_eq!(library.versions_limit(), Limit::Most(10));
+        for day in 11..=30 {
+            put(&folder, "01A Lead", day, "", &day.to_string());
+        }
+        // The question cannot be written down, as if the card were full.
+        let blocked = folder.0.join(format!("{MOST}.new"));
+        fs::create_dir(&blocked).unwrap();
+        for _ in 0..2 {
+            library.look_for_old();
+            assert!(!library.tidy(None));
+            assert_eq!(library.versions_limit(), Limit::Asked(10));
+        }
+        fs::remove_dir(&blocked).unwrap();
+        library.look_for_old();
+        assert!(!library.tidy(None));
+        assert_eq!(library.limit_written(), Written::Open(10));
+        assert_eq!(there(&folder).len(), 30);
         // Whoever did choose a number need not be asked again.
         library.limit_versions(Some(20)).unwrap();
         assert!(Library::new(folder.0.clone()).tidy(None));
         assert_eq!(there(&folder).len(), 20);
+    }
+
+    #[test]
+    fn what_the_server_adds_itself_takes_the_place_of_the_oldest() {
+        let folder = Folder::new("versions-added");
+        for day in 1..=10 {
+            put(&folder, "01A Lead", day, "", &day.to_string());
+            put(&folder, "01B Clean", day, "", &day.to_string());
+        }
+        let library = Library::new(folder.0.clone());
+        assert!(!library.tidy(None));
+        let keep = |index, sound: &str| {
+            library
+                .keep_as(index, "Lead", sound.as_bytes(), Local::now(), "")
+                .unwrap();
+        };
+        keep(0, "11");
+        keep(0, "12");
+        // Somebody hears one of that slot, so it waits. What was added to it is not forgotten meanwhile.
+        for _ in 0..2 {
+            assert!(!library.tidy(Some(0)));
+            assert_eq!(library.versions_limit(), Limit::Most(10));
+            library.look_for_old();
+        }
+        assert!(library.tidy(None));
+        assert_eq!(there(&folder).len(), 20);
+        assert!(there(&folder)[0].contains("2026-01-03"));
+        // Older files with a sound that is there anyway need no question, as nothing is lost with them.
+        put(&folder, "01B Clean", 1, " not saved", "10");
+        library.look_for_old();
+        assert!(library.tidy(None));
+        assert_eq!(there(&folder).len(), 20);
+        // One that somebody else put into another slot is asked about.
+        keep(0, "13");
+        put(&folder, "01B Clean", 11, "", "11");
+        assert!(!library.tidy(None));
+        assert_eq!(library.versions_limit(), Limit::Asked(10));
+        assert_eq!(there(&folder).len(), 22);
+    }
+
+    #[test]
+    fn nothing_comes_back_any_more_once_the_server_has_started_again() {
+        let folder = Folder::new("versions-cut-off");
+        for day in 1..=11 {
+            put(&folder, "01A Lead", day, "", &day.to_string());
+        }
+        fs::write(folder.0.join(MOST), format!("{WAIT}10 1")).unwrap();
+        let library = Library::new(folder.0.clone());
+        assert!(!library.tidy(None));
+        assert_eq!(library.versions_limit(), Limit::Asked(10));
+        library.limit_versions(Some(10)).unwrap();
+        // While they do come, not even the first look after a start ends that.
+        library.hold_versions().unwrap();
+        let another = Library::new(folder.0.clone());
+        assert!(!another.tidy(None) && another.limit_versions(Some(1)).is_err());
+        assert_eq!(there(&folder).len(), 11);
     }
 
     #[test]
