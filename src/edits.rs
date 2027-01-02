@@ -37,6 +37,13 @@ pub struct Edits {
     loading: Option<u8>,
     snapshot: Snapshot,
     fresh: Fresh,
+    /// A knob or a block was announced while a preset was being loaded. That can be a part of loading it, or somebody
+    /// who was quick. Only the stored copy tells.
+    suspected: bool,
+    /// Whether there were unsaved changes at the last look and at the one before, though it was never seen how the
+    /// preset is without them.
+    unseen: bool,
+    was_unseen: bool,
 }
 
 /// What a preset was like right after the pedal loaded it. The pedal rewrites some that older firmware saved, so the
@@ -103,7 +110,9 @@ impl Edits {
     /// Whether this is known to be something else than what is saved.
     pub fn is_unsaved(&self, preset: &Preset) -> bool {
         let clean = self.clean.as_ref();
-        clean.map_or(self.by_app, |clean| *clean != heard(preset))
+        clean.map_or(self.by_app || self.was_unseen || self.suspected, |clean| {
+            *clean != heard(preset)
+        })
     }
 
     /// Start on a preset that is already loaded, given its stored copy.
@@ -189,6 +198,9 @@ impl Edits {
         self.alike = 0;
         self.snapshot = Snapshot::Known;
         self.fresh = Fresh::Unknown;
+        self.suspected = false;
+        self.unseen = false;
+        self.was_unseen = false;
     }
 
     /// Take in one of the pedal's announcements.
@@ -219,6 +231,7 @@ impl Edits {
                 self.edited = true;
                 self.alike = 0;
             }
+            KNOB | BLOCK if matches!(self.fresh, Fresh::Awaited) => self.suspected = true,
             _ => {}
         }
     }
@@ -227,6 +240,7 @@ impl Edits {
     /// nobody has recorded yet. True if it was edited since the last look.
     pub fn look(&mut self, loaded: &Preset, another_preset: bool) -> bool {
         let now = heard(loaded);
+        self.was_unseen = self.unseen;
         self.loading = self.loading.map(|looks| looks + 1);
         if self.loading == Some(LOOKS_FOR_LOADING) {
             self.loading = None;
@@ -236,8 +250,10 @@ impl Edits {
         self.explained |= self.last.as_ref().is_some_and(|last| last.1 != now.1);
         let mut changed = false;
         if another_preset {
-            // Its announcement may still be on the way.
+            // Its announcement may still be on the way. What came since the app had it loaded is about this one.
+            let suspected = self.suspected;
             self.forget();
+            self.suspected = suspected;
             self.fresh = Fresh::Awaited;
         } else if !self.explained && !self.switching {
             changed = self.last.as_ref().is_some_and(|last| last.0 != now.0);
@@ -249,8 +265,9 @@ impl Edits {
         if !self.edited {
             self.clean = is_certain.then(|| now.clone());
         }
+        self.unseen = self.edited && self.clean.is_none();
         if matches!(self.fresh, Fresh::Awaited) {
-            if self.edited {
+            if self.edited || self.suspected {
                 self.fresh = Fresh::Unknown;
             } else if is_certain {
                 self.fresh = Fresh::as_it_is(loaded);
@@ -282,6 +299,25 @@ impl Edits {
             can_tell && since.iter().all(|other| other.snapshot != found.snapshot)
         };
         !elsewhere(loaded, stored).iter().all(is_by_loading)
+    }
+
+    /// Whether the stored copy has to tell if somebody changed something while the preset was being loaded.
+    pub fn wants_check(&self) -> bool {
+        self.suspected && self.loading.is_none() && !self.switching && self.clean.is_some()
+    }
+
+    /// Compare what was loaded with the stored copy. An empty slot has none, and nothing to lose.
+    pub fn check(&mut self, loaded: &Preset, stored: Option<&Preset>) {
+        self.suspected = false;
+        let Some(stored) = stored else {
+            return;
+        };
+        if !has_all(stored, loaded) {
+            self.edited = true;
+            self.clean = None;
+            self.unseen = true;
+            self.stored = Stored::Read(Some(heard(stored)));
+        }
     }
 
     /// Whether to look into the stored copy: there was an edit, but nothing may be different by now.
@@ -481,6 +517,16 @@ pub fn differs(loaded: &Preset, stored: &Preset) -> bool {
                     || now.paired_values != then.paired_values
                     || (now.model.is_some() && now.enabled != on)
             })
+}
+
+/// Whether a snapshot that does not play now still has changes that it had `before`. One that was loaded anew
+/// meanwhile, such as by a pedal that was off, has other ones or none.
+pub fn is_still_unsaved(loaded: &Preset, before: &Preset, stored: &Preset) -> bool {
+    let since = elsewhere(loaded, before);
+    let differences = elsewhere(loaded, stored);
+    differences
+        .iter()
+        .any(|found| since.iter().all(|other| other.snapshot != found.snapshot))
 }
 
 /// Whether all of a preset came out as `wanted`, also in the snapshots that do not play. What the pedal rewrites by

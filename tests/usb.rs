@@ -355,6 +355,80 @@ fn undoing_a_knob_of_the_pedal_keeps_changes_elsewhere() {
     }
 }
 
+/// Somebody may be quicker at the pedal than it takes to say that a preset is loaded.
+#[test]
+fn a_change_on_the_pedal_right_after_the_app_loaded_a_preset_is_unsaved() {
+    for late in [0, 50, 150, 250] {
+        let mut rig = Rig::new(&format!("quick-{late}"));
+        rig.pedal.select_preset(1).unwrap();
+        let end = Instant::now() + Duration::from_millis(late);
+        rig.until("somebody is quick", |_| Instant::now() >= end);
+        rig.xl().turn(1, false, 0, Value::F32(0.33));
+        rig.xl().announce(30);
+        assert!(rig.settle_long().edited, "{late} ms late");
+    }
+    // What the pedal says of a block because it loads it is no change.
+    let mut rig = Rig::new("not-quick");
+    rig.pedal.select_preset(1).unwrap();
+    rig.xl().announce(49);
+    assert!(!rig.settle_long().edited);
+}
+
+/// Switch the first block on the pedal itself.
+fn switch_on_pedal(rig: &mut Rig) {
+    let mut xl = rig.xl();
+    let on = xl.sound().slots[1].enabled;
+    xl.switch(1, !on);
+    xl.announce(49);
+}
+
+/// Nobody saw the preset without changes after it was saved, as the first one came too soon.
+#[test]
+fn undoing_keeps_a_change_that_was_made_right_after_saving() {
+    let mut rig = Rig::new("right-after-saving");
+    for snapshot in [1, 0] {
+        rig.pedal.select_snapshot(snapshot).unwrap();
+        rig.settle();
+    }
+    rig.pedal.save().unwrap();
+    switch_on_pedal(&mut rig);
+    assert!(rig.settle().edited);
+    rig.pedal.select_snapshot(1).unwrap();
+    rig.settle();
+    switch_on_pedal(&mut rig);
+    assert!(rig.settle().edited);
+    rig.pedal.step(Way::Back).unwrap();
+    assert!(rig.settle_long().edited, "the first change is still there");
+}
+
+/// The cable was out for a moment. The snapshot that plays is as it was saved, and another one is not.
+#[test]
+fn a_change_in_another_snapshot_is_still_unsaved_after_the_connection_was_lost() {
+    for was_off in [false, true] {
+        let mut rig = Rig::new(&format!("lost-with-changes-{was_off}"));
+        for snapshot in [1, 0] {
+            rig.pedal.select_snapshot(snapshot).unwrap();
+            rig.settle();
+        }
+        rig.pedal.save().unwrap();
+        rig.settle();
+        rig.pedal.select_snapshot(1).unwrap();
+        let on = rig.settle().blocks[0].enabled;
+        change(&mut rig, None, |p| p.set_enabled(1, !on));
+        rig.pedal.select_snapshot(0).unwrap();
+        assert!(rig.settle().edited);
+        if was_off {
+            off_and_on(&mut rig, 0);
+        } else {
+            rig.xl().unplugged = true;
+            rig.until("lost", |s| s.problem.is_some());
+            rig.xl().unplugged = false;
+            rig.until("found", |s| s.problem.is_none());
+        }
+        assert_eq!(rig.settle_long().edited, !was_off, "off: {was_off}");
+    }
+}
+
 #[test]
 fn a_tempo_change_alone_is_unsaved_at_once() {
     let mut rig = Rig::new("tempo");

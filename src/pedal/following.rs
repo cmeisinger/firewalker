@@ -10,7 +10,7 @@ use super::layout::{blocks_of, fork_of, spots_of};
 use super::link::Link;
 use super::{MOST_NEWS, Pedal, READ_BACK, REST, SETTLE, SNAPSHOT, settings};
 use crate::device::{Block, Category, Gear, State, is_unnamed};
-use crate::edits::{active_snapshot, elsewhere, is_load, matters};
+use crate::edits::{active_snapshot, elsewhere, is_load, is_still_unsaved, matters};
 use crate::log;
 
 impl Pedal {
@@ -76,7 +76,14 @@ impl Pedal {
                     Err(Error::UnreadablePreset(_)) => None,
                     other => other?,
                 };
+                let was_edited = self.edits.edited() && !is_another;
                 self.edits.start(preset, stored.as_ref());
+                // What was unsaved before the connection was lost still is, also in a snapshot that does not play.
+                if let (true, Some(before), Some(stored)) = (was_edited, &self.loaded, &stored)
+                    && is_still_unsaved(preset, before, stored)
+                {
+                    self.edits.unsaved();
+                }
                 let is_under = std::mem::take(&mut self.sent_under);
                 if is_under && stored.is_some_and(|s| !elsewhere(preset, &s).is_empty()) {
                     self.edits.unsaved();
@@ -87,12 +94,17 @@ impl Pedal {
                     let before = self.loaded.take();
                     self.changed_on_pedal(before);
                 }
-                if self.edits.wants_stored() {
+                let is_check = self.edits.wants_check();
+                if is_check || self.edits.wants_stored() {
                     let stored = match link.stored_preset(info.preset) {
                         Err(Error::UnreadablePreset(_) | Error::Device(_)) => None,
                         other => other?,
                     };
-                    self.edits.take_stored(stored.as_ref());
+                    if is_check {
+                        self.edits.check(preset, stored.as_ref());
+                    } else {
+                        self.edits.take_stored(stored.as_ref());
+                    }
                 }
                 let was_edited = self.edits.edited();
                 if self.edits.doubt() {
