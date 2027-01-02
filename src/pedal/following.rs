@@ -10,7 +10,7 @@ use super::layout::{blocks_of, fork_of, spots_of};
 use super::link::Link;
 use super::{MOST_NEWS, Pedal, READ_BACK, REST, SETTLE, SNAPSHOT, settings};
 use crate::device::{Block, Category, Gear, State, is_unnamed};
-use crate::edits::{active_snapshot, elsewhere, is_load, matters};
+use crate::edits::{active_snapshot, elsewhere, is_load, is_still_unsaved, matters};
 use crate::log;
 
 impl Pedal {
@@ -76,7 +76,14 @@ impl Pedal {
                     Err(Error::UnreadablePreset(_)) => None,
                     other => other?,
                 };
+                let was_edited = self.edits.edited() && !is_another;
                 self.edits.start(preset, stored.as_ref());
+                // What was unsaved before the connection was lost still is, also in a snapshot that does not play.
+                if let (true, Some(before), Some(stored)) = (was_edited, &self.loaded, &stored)
+                    && is_still_unsaved(preset, before, stored)
+                {
+                    self.edits.unsaved();
+                }
                 let is_under = std::mem::take(&mut self.sent_under);
                 if is_under && stored.is_some_and(|s| !elsewhere(preset, &s).is_empty()) {
                     self.edits.unsaved();
@@ -86,6 +93,16 @@ impl Pedal {
                 if changed && !self.ours && !was_loaded {
                     let before = self.loaded.take();
                     self.changed_on_pedal(before);
+                }
+                if self.edits.wants_check() {
+                    match link.stored_preset(info.preset) {
+                        Err(Error::UnreadablePreset(_) | Error::Device(_)) => {
+                            if self.edits.not_checked() {
+                                self.read_at.get_or_insert(Instant::now() + READ_BACK);
+                            }
+                        }
+                        other => self.edits.check(preset, other?.as_ref()),
+                    }
                 }
                 if self.edits.wants_stored() {
                     let stored = match link.stored_preset(info.preset) {
