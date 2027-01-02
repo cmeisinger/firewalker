@@ -380,27 +380,22 @@ fn most_versions(library: Option<Library>, engine: Engine) -> Router {
     let (to_count, to_change) = (library.clone(), library.clone());
     let now = move || async move {
         let limit = from_disk(move || library.map(|l| l.versions_limit())).await;
-        let Some(limit) = limit else {
-            return StatusCode::NOT_FOUND.into_response();
-        };
         let (most, chosen) = match limit {
-            Limit::All => (None, true),
-            Limit::Most(most) => (Some(most), true),
-            Limit::Asked(most) => (Some(most), false),
+            // A pretend pedal has none, so there is nothing to ask about.
+            None | Some(Limit::All) => (None, true),
+            Some(Limit::Most(most)) => (Some(most), true),
+            Some(Limit::Asked(most)) => (Some(most), false),
         };
-        Json(MostVersions { most, chosen }).into_response()
+        Json(MostVersions { most, chosen })
     };
     let count = move |Path(most): Path<usize>| async move {
         let going = from_disk(move || to_count.map(|l| l.versions_going(most))).await;
-        let Some(going) = going else {
-            return StatusCode::NOT_FOUND.into_response();
-        };
+        let going = going.unwrap_or_default();
         let presets: BTreeSet<_> = going.iter().map(|one| one.index).collect();
         let last = going.iter().map(|one| one.kept).max();
         let until = last.map(|time| time.format("%Y-%m-%dT%H:%M:%S").to_string());
         let (going, presets) = (going.len(), presets.len());
         Json(serde_json::json!({ "going": going, "presets": presets, "until": until }))
-            .into_response()
     };
     let change = move |headers: HeaderMap, Json(wanted): Json<WantedVersions>| async move {
         if !is_own_page(&headers) {

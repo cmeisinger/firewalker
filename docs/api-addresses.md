@@ -262,7 +262,7 @@ when some went.
 `/versions/{index}` can list more than `most`, as it also has the versions in backups. What was copied to S3 stays
 there. After a restore from S3, `chosen` can be `false` again.
 
-All three answer with 404 if the server has a pretend pedal. 422 says in words that the number cannot be chosen, or that
+`POST` answers with 404 if the server has a pretend pedal. 422 says in words that the number cannot be chosen, or that
 the server was started with `--view-only`. Without `most`, `POST` is refused with 422 too. Servers whose
 [`version`](api.md#whether-the-app-fits-the-server) is below 4 do not have these addresses.
 

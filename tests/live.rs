@@ -875,10 +875,10 @@ async fn how_many_versions_to_keep_is_chosen_from_the_app_only() {
     std::fs::remove_dir_all(&folder).unwrap();
     // A pretend pedal has none.
     let address = server().await;
-    for path in ["/most-versions", "/most-versions/2"] {
-        let head = fetch(address, path).await.0;
-        assert_eq!(head.split(' ').nth(1), Some("404"), "{path}");
-    }
+    let none = fetch(address, "/most-versions").await.1;
+    assert_eq!(none, br#"{"most":null,"chosen":true}"#);
+    let none = fetch(address, "/most-versions/2").await.1;
+    assert_eq!(none, br#"{"going":0,"presets":0,"until":null}"#);
     let answer = asked_with(address, "POST /most-versions", json, br#"{"most":2}"#).await;
     assert_eq!(answer.split(' ').nth(1), Some("404"));
 }
