@@ -614,7 +614,10 @@ mod tests {
         }
         assert!(library.tidy(None));
         assert_eq!(there(&folder).len(), 20);
-        assert!(there(&folder)[0].contains("2026-01-03"));
+        let has = |day: &str| {
+            there(&folder).contains(&format!("01A Lead 2026-01-{day} 10.00.00.000.hxpreset"))
+        };
+        assert!(!has("01") && !has("02") && has("03"), "the oldest went");
         // Older files with a sound that is there anyway need no question, as nothing is lost with them.
         put(&folder, "01B Clean", 1, " not saved", "10");
         library.look_for_old();
